@@ -37,7 +37,9 @@ controller assignment. A dedicated room can reserve a controller to
 allow in-race rejoin.
 
 Room identity covers the disc, core and adapter, native build fingerprints,
-BIOS and room options. File delivery policy and archive packaging can vary
+BIOS and room options, including the host's split-screen setting. The
+packaged client checks that the invitation's race view matches the live
+server. File delivery policy and archive packaging can vary
 without changing the disc's identity. Keep the identity checks when
 changing transport or rendering.
 
@@ -54,7 +56,7 @@ files and caches its identity and chunk manifest. The host does not
 need a second full ZIP for that path. In local-only policy, the public
 gateway blocks host disc downloads and guests supply their own copy.
 
-The shared preview accepts 8 MiB chunk requests. Hosts run four guest
+The shared runtime accepts 8 MiB chunk requests. Hosts run four guest
 transfers at once and allow sixteen to wait. Overflow returns HTTP 503
 with `Retry-After`. Loopback requests and metadata bypass this gate.
 The gateway preserves the changed-files marker on a marked 503. Keep
@@ -65,7 +67,9 @@ The client verifies length and SHA-256, keeps up to two requests in
 flight, and commits the progress record after a checked part is written.
 Where available, origin-private files and IndexedDB hold the parts under
 a Web Lock. The client checks the completed archive and refetches a
-corrupt part. A new tunnel hostname gets fresh browser storage. Exact
+corrupt part. Cancelling a join aborts the active requests and releases
+the lock while keeping completed parts on disk. A new tunnel hostname
+gets fresh browser storage. Exact
 portable ZIPs take the archive fast path, and other compatible ZIPs are
 validated as individual disc entries. These checks precede emulation.
 

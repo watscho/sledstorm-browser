@@ -211,6 +211,8 @@ async function persistentPartStore(archive, root, records, release, storage) {
       for (const index of allIndices(archive)) files.push(await readPart(index));
       return new File(files, 'disc.zip');
     },
+    // A stopped download releases the lock while keeping its checked parts for the next attempt.
+    close: release,
     async remove() {
       removed = true;
       done.clear();

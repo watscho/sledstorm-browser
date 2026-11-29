@@ -55,15 +55,11 @@ export interface HostStatus {
   roomOptions: RoomPreference | null;
 }
 
-/**
- * Launcher rooms on the verified PAL disc support both views. The legacy
- * server controls can still choose whether to enable the native camera.
- */
-export function roomOptionsFor(pal: boolean, chosen: RoomPreference, launcher = false): RoomOptions {
+/** The server fixes the race view when the room starts. Both PAL views use the native hooks. */
+export function roomOptionsFor(pal: boolean, chosen: RoomPreference): RoomOptions {
   if (!pal) return { progress: 'original', camera: false };
-  return launcher || chosen.camera
-    ? { progress: chosen.progress, camera: true, nativeCamera: true }
-    : { progress: chosen.progress, camera: false };
+  return { progress: chosen.progress, camera: true, nativeCamera: true,
+    ...(chosen.camera ? {} : { raceView: 'split' }) };
 }
 
 /**
@@ -343,7 +339,7 @@ export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPor
     // The room is the server's: its name and token are made here, and so is its identity, from the real
     // game data and this build. A player's page works out the same identity for itself, or is not let in.
     // The built-in BIOS is the only one a dedicated room runs. The options are the owner's, as far as the disc allows.
-    const options = roomOptionsFor(identity.pal, config.roomOptions, launcher);
+    const options = roomOptionsFor(identity.pal, config.roomOptions);
     let room: { room: string; token: string; identity: string; saves: string } | null = null;
     if (browser) {
       // The saves that fit the room are those of this game and this build, under the key that a player's
@@ -365,7 +361,7 @@ export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPor
       const roomState = live.room?.state() ?? 'off';
       const base: HostStatus = { state: 'online', problem: null, game, localUrl: `http://127.0.0.1:${gamePort}/`,
         gatewayPort: live.gatewayPort, tunnel, mirror: live.mirror?.state() ?? 'off', room: roomState, players: null,
-        roomOptions: room && { progress: options.progress, camera: options.camera } };
+        roomOptions: room && { progress: options.progress, camera: options.camera && options.raceView !== 'split' } };
       if (live.changed) return set({ ...base, state: 'degraded', problem: { component: 'game-data', message: DISC_CHANGED } });
       // Without its room there is nothing to play, whatever the public address does.
       if (roomState === 'restarting' || roomState === 'failed') {
@@ -419,7 +415,7 @@ export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPor
             // (web/room-identity.js), so what is added here for the page, like `serverRoom`, does not count.
             // `shared` says that this origin serves the archive, which it does under either policy (D72).
             sessionInfo: { disc: identity.disc, pal: identity.pal, archive: identity.archive, discMode: 'shared',
-              roomCheck: true, ...assets.identity, ...(browser && { dedicated: true, serverRoom: true }) },
+              roomCheck: true, ...assets.identity, ...(browser && { dedicated: true, serverRoom: true, raceView: options.raceView }) },
             archive,
           };
           roomAddress = () => {

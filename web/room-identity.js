@@ -5,8 +5,7 @@
 // It is made from a fixed, versioned list of fields. How the disc reaches a
 // player is not among them: no archive checksum, no disc policy, no address.
 // Whatever else an input carries, and the order of its keys, does not count.
-// Changing the list or the form below changes every identity, so it comes with
-// a new protocol name and a new invitation version.
+// The optional split-screen mode extends the identity only when it is set.
 export const invitationVersion = 8;
 export const roomProtocol = 'retroarch-netplay-v8';
 
@@ -26,9 +25,12 @@ export function roomIdentityText({ disc, core, adapter, native, bios, options } 
   need(files.length > 0 && files.every(([, hash]) => isHash(hash)), 'native build');
   need(bios === 'HLE' || isHash(bios), 'BIOS');
   need(typeof options === 'object' && options !== null, 'room options');
-  const { progress, camera, nativeCamera } = options;
+  const { progress, camera, nativeCamera, raceView } = options;
   need(['all', 'original'].includes(progress) && typeof camera === 'boolean' && (nativeCamera !== true || camera), 'room options');
-  return JSON.stringify(['sled-room-identity', 1, roomProtocol, disc, core, adapter, files, bios, progress, camera, nativeCamera === true]);
+  need(raceView === undefined || (raceView === 'split' && nativeCamera === true), 'room options');
+  const fields = ['sled-room-identity', 1, roomProtocol, disc, core, adapter, files, bios, progress, camera, nativeCamera === true];
+  if (raceView === 'split') fields.push(raceView);
+  return JSON.stringify(fields);
 }
 
 /** Resolves to 64 hexadecimal digits. */

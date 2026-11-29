@@ -103,6 +103,7 @@ export function panelView({ report, config, invitation, busy, confirming, notice
       ...(state === 'failed' && host.problem?.component === 'game-data' && { repair: true }) },
     options: chosenOptions(config, locked, host),
     game: disc(host.game),
+    hosting: stoppable,
     start: { shown: true, enabled: startable && !unfinished && !under },
     stop: { shown: true, enabled: stoppable && state !== 'stopping' && !under, label: confirming === 'stop' ? 'Stop anyway' : 'Stop Server' },
     newGame: { shown: renewable, enabled: renewable && state !== 'stopping' && !under, label: confirming === 'newGame' ? 'New game anyway' : 'New game' },
@@ -119,6 +120,6 @@ export function panelView({ report, config, invitation, busy, confirming, notice
 
 /** The view of a page without a server: its sentence, and no control at all. */
 export function disconnected(why) {
-  return { application: APPLICATION, version: null, headline: 'Not connected', sentence: why, setup: null, options: null, game: null, start: null,
+  return { application: APPLICATION, version: null, headline: 'Not connected', sentence: why, setup: null, options: null, game: null, hosting: false, start: null,
     stop: null, newGame: null, quit: null, players: null, invite: null, openGame: null, autoStart: null, diagnostics: null, details: [] };
 }

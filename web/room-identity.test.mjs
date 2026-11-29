@@ -45,6 +45,7 @@ test('each listed field counts', async () => {
     input => { input.bios = other; },
     input => { input.options.progress = 'original'; },
     input => { input.options.nativeCamera = false; },
+    input => { input.options.raceView = 'split'; },
     input => { input.options = { progress: 'all', camera: false }; },
   ];
   const identities = [fixtures[0].identity];
@@ -76,6 +77,7 @@ test('a missing or mistyped field is refused', async () => {
     ['room options', input => { input.options.progress = 'everything'; }],
     ['room options', input => { input.options.camera = 'yes'; }],
     ['room options', input => { input.options = { progress: 'all', camera: false, nativeCamera: true }; }],
+    ['room options', input => { input.options.raceView = 'unknown'; }],
   ];
   for (const [field, change] of broken) {
     const input = copy(base);

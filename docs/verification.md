@@ -2,14 +2,22 @@
 
 ## Current status
 
-The **1.3.1 Python source launcher** is the established workflow. The
-**Apple Silicon server app** is an internal preview. The arm64 bundle
-declares macOS 15.0 based on the bundled `cloudflared` deployment target.
-Test coverage below applies to the environment and workflow listed.
+**Sled Storm Server 1.4.0** ships a DMG, app ZIP and standalone SEA ZIP
+for Apple Silicon. The arm64 bundle declares macOS 15.0 based on the bundled `cloudflared`
+deployment target. Test coverage below applies to the environment and
+workflow listed.
 
 ## Release checklist
 
-### Completed for the internal preview
+### Current release checks
+
+- [x] Exercise the single-screen launcher, mode switching and the controls
+  for a running room in a desktop Chromium viewport.
+- [x] Exercise cancellation during Save a ZIP and join with a local
+  synthetic transfer, and switch to another game-data method.
+- [x] Join a loopback PAL split-screen room with two Chromium profiles.
+
+### Earlier results
 
 - [x] Build the SEA application and package it with pinned Chromium,
   `cloudflared`, the prepared emulator and the required notices.
@@ -22,17 +30,11 @@ Test coverage below applies to the environment and workflow listed.
   Join a local PAL room with four Chromium profiles using mixed race
   views and check the HUD in each split-screen pane.
 
-### Open for public release
+### Additional compatibility checks
 
-- [ ] Build the pinned native runtime from the exact release revision in
-  release CI. Sign with Developer ID. Verify the hardened SEA and Chromium
-  actually run with the selected entitlements. Check the bundled Chromium
-  identifier alongside a separate Chromium installation.
-- [ ] Submit to Apple, review the notarization log, staple the accepted
-  ticket, and run RELEASE-01 and ticket validation on the final ZIP.
-- [ ] Install the quarantined ZIP on a clean Apple Silicon Mac. Check Finder
-  launch and reopen, Gatekeeper including an offline first open, and
-  native selection of a folder in Documents. Record consent, cancellation,
+- [ ] Install a downloaded DMG on a clean Apple Silicon Mac. Check Finder
+  launch and reopen, offline first open, and native selection of a folder
+  in Documents. Record consent, cancellation,
   invalid-folder rejection and TCC behavior separately.
 - [ ] Check stop, quit and replacement on that Mac. Exercise sleep/wake,
   startup and recovery without internet, logout after Finder launch,
@@ -45,8 +47,8 @@ Test coverage below applies to the environment and workflow listed.
 - [ ] Qualify Firefox, native browser writes to a full volume and
   interruption during shutdown. Check gameplay and room responsiveness
   while a guest on another network downloads.
-- [ ] Review bundled licenses and corresponding source, publish the exact
-  qualified revision, and record the final SHA-256 and test matrix.
+- [ ] Check the bundled Chromium identifier alongside a separate Chromium
+  installation.
 
 For each manual run, record macOS and browser versions, device count,
 browser profile, network topology, disc policy, and the exact build.
@@ -54,7 +56,7 @@ Use lawfully obtained local copies for physical-device races and synthetic
 files for public transfer checks. Record console steps/s, browser
 animation pacing, painted FPS and input latency as separate measurements.
 
-## Build and sign a candidate
+## Build and verify the release files
 
 Use Apple Silicon. Prepare the pinned emulator in the checkout using the
 [source build steps](setup.md#one-time-setup), then run:
@@ -62,28 +64,16 @@ Use Apple Silicon. Prepare the pinned emulator in the checkout using the
 ```sh
 npm ci --prefix server
 npm run verify --prefix server
-npm run package:macos:zip --prefix server
+npm run package:macos:release --prefix server
+(cd dist/macos && shasum -a 256 -c SHA256SUMS.txt)
 ```
 
-The ZIP builder checks a fresh extraction for pinned inputs, required
-resources and notices, an in-bundle inventory and signature validity.
-Release archives contain runtime and notice files. Keep disc and BIOS
-data, saves, caches, profiles, logs, configuration and credentials out.
-Outputs are in `dist/macos/`.
-
-| Command suffix for `npm run package:macos:zip --prefix server` | Input and output |
-| --- | --- |
-| `-- --rehearse` | Preview ZIP to an ad-hoc Hardened Runtime rehearsal ZIP. |
-| `-- --sign` | Preview ZIP to a Developer ID signed ZIP. Set `SLED_MACOS_SIGNING_IDENTITY` to a valid identity's SHA-1 fingerprint. |
-| `-- --notarize` | Signed ZIP to a ZIP containing the stapled app. Set `SLED_MACOS_NOTARY_PROFILE` to a configured `notarytool` Keychain profile. |
-
-Use the organization's secret store for certificate and notary
-credentials. The signing script handles nested code, secure timestamps
-and the required JIT entitlements. Build from a clean revision for
-notarization. Test the signed Chromium runtime before submission and
-confirm Gatekeeper using the final stapled archive. The notarization
-command records Apple's result and checks the final extraction using
-RELEASE-01, `stapler validate` and `syspolicy_check distribution`.
+The builder mounts the DMG read-only and checks the Applications link and
+the app bundle. It checks the app ZIP after extraction, then extracts the
+standalone ZIP and runs the server's self-test. Both app checks cover the
+file inventory, pinned runtime, notices and ad-hoc signatures. Publish the
+DMG, both ZIPs and `SHA256SUMS.txt` from `dist/macos/` together with the
+matching Git tag. Supply disc files separately.
 
 ## Node SEA macOS preview qualification
 

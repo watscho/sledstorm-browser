@@ -13,3 +13,5 @@ original contributions.
 EmulatorJS, PCSX-ReARMed, RetroArch and SDK notices are supplied with the pinned
 source/asset distributions downloaded during setup. Their source pins and terms
 are listed in [third-party notices](../../THIRD_PARTY_NOTICES.md).
+The macOS app includes the notices in `Contents/Resources/licenses/`.
+The standalone SEA ZIP includes them in `resources/licenses/`.

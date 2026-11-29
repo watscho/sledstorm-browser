@@ -121,6 +121,7 @@ function node(tagName, attributes = {}, parent = null) {
   };
   typed('textContent', 'string', '');
   typed('value', 'string', attributes.value ?? '');
+  typed('className', 'string', attributes.class ?? '');
   typed('hidden', 'boolean', 'hidden' in attributes);
   typed('disabled', 'boolean', 'disabled' in attributes);
   typed('checked', 'boolean', 'checked' in attributes);
@@ -335,13 +336,14 @@ async function opened(t, { hash = '', kept = null, table = {}, native = false } 
 
 // ---- The page ----
 
-test('the configured window shows a live count and Join Room without settings', async t => {
+test('the configured window keeps settings and controls beside the live room', async t => {
   const page = await opened(t, { kept: SESSION, table: hosting(), native: true });
-  await page.press('multiplayer');
   const { at } = page.document;
-  assert.equal(page.document.shown('settings'), false);
-  assert.equal(at('settings').open, false);
-  assert.equal(page.document.shown('choose-folder'), false);
+  assert.equal(at('multiplayer').checked, true);
+  assert.equal(page.document.shown('settings-summary'), false);
+  assert.equal(at('settings').open, true);
+  assert.equal(page.document.shown('choose-folder'), true);
+  assert.equal(at('room-view-split').disabled, true);
   assert.equal(page.document.shown('quit'), true);
   const actions = at('hosting').children.map(child => child.id);
   assert.deepEqual(actions.slice(actions.indexOf('stop'), actions.indexOf('stop') + 2), ['stop', 'quit']);
@@ -359,27 +361,45 @@ test('the configured window shows a live count and Join Room without settings', 
   Object.assign(page.answers, hosting({ players: { connected: 2, reserved: 1 } }));
   await page.later();
   assert.equal(at('players').textContent, '2');
-  assert.equal(at('settings').open, false);
+  assert.equal(at('settings').open, true);
   assert.deepEqual(page.gameTabs, [LOCAL]);
   page.answers['GET /api/status'] = ok(room('starting', { room: 'starting' }));
   await page.later();
   assert.equal(at('open-game').ariaDisabled, 'true');
   assert.equal(at('open-game').href, null);
+  await page.choose('solo');
+  assert.equal(page.document.shown('room-view-split'), false);
+  assert.equal(page.document.shown('copy-room-invite'), false);
+  assert.equal(page.document.shown('stop'), true);
+  assert.equal(page.document.shown('quit'), true);
 });
 
-test('the first-run window exposes the game folder and disc policy only until setup is complete', async t => {
+test('the native room waits for Start Server and saves the chosen race view first', async t => {
   const page = await opened(t, { kept: SESSION, native: true });
-  await page.press('multiplayer');
-  const { shown } = page.document;
+  await page.choose('multiplayer');
+  const { at, shown } = page.document;
   assert.equal(shown('choose-folder'), true);
   assert.equal(shown('policy-local-only'), true);
   assert.equal(shown('room-options'), true);
   assert.equal(shown('camera'), false);
+  assert.equal(shown('room-view-split'), true);
   assert.equal(shown('auto-start'), false);
   page.answers['GET /api/config'] = ok(chosen());
   await page.later();
-  assert.equal(shown('choose-folder'), false);
+  assert.equal(shown('choose-folder'), true);
   assert.equal(page.screen.start.enabled, true);
+  assert.equal(at('room-view-personal').checked, true);
+  assert.ok(!page.taken().includes('POST /api/host/start'));
+
+  const config = chosen({ roomOptions: { progress: 'all', camera: false } });
+  page.answers['GET /api/config'] = page.answers['PUT /api/config'] = ok(config);
+  await page.choose('room-view-split');
+  assert.ok(page.taken().includes('PUT /api/config {"roomOptions":{"progress":"all","camera":false}}'));
+  assert.equal(at('room-view-split').checked, true);
+  page.answers['POST /api/host/start'] = accepted;
+  await page.press('start');
+  assert.ok(page.taken().includes('POST /api/host/start'));
+  assert.equal(shown('room-view-split'), true);
 
   page.answers['GET /api/status'] = ok(report('failed', { problem: { component: 'game-data', message: 'Game files missing.' } }));
   await page.later();
@@ -387,14 +407,28 @@ test('the first-run window exposes the game folder and disc policy only until se
   assert.equal(shown('room-options'), true);
 });
 
-test('the native launcher starts in a mode chooser and opens the local solo page without hosting', async t => {
+test('switching launcher modes shows the relevant controls and keeps the game folder in place', async t => {
   const page = await opened(t, { kept: SESSION, native: true, table: {
     'GET /api/config': ok(chosen()), 'POST /api/solo/start': ok({ url: 'http://127.0.0.1:8000/solo' }),
   } });
   assert.equal(page.document.shown('solo'), true);
   assert.equal(page.document.shown('multiplayer'), true);
+  assert.equal(page.document.at('solo').checked, true);
+  assert.equal(page.document.shown('choose-folder'), true);
+  assert.equal(page.document.shown('policy-local-only'), false);
+  assert.equal(page.document.shown('quit'), true);
   page.taken();
-  await page.press('solo');
+  await page.choose('multiplayer');
+  assert.equal(page.document.shown('play'), false);
+  assert.equal(page.document.shown('policy-local-only'), true);
+  assert.equal(page.document.shown('room-view-split'), true);
+  assert.equal(page.document.shown('start'), true);
+  await page.choose('solo');
+  assert.equal(page.document.shown('choose-folder'), true);
+  assert.equal(page.document.shown('policy-local-only'), false);
+  assert.equal(page.document.shown('room-view-split'), false);
+  assert.deepEqual(page.taken(), []);
+  await page.press('play');
   assert.deepEqual(page.gameTabs, ['http://127.0.0.1:8000/solo']);
   assert.ok(page.taken().includes('POST /api/solo/start'));
   assert.equal(page.document.shown('start'), false);

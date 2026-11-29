@@ -49,7 +49,8 @@ lockfiles, the README and `web/index.html`. Use **Unreleased** in the
 [Changelog](CHANGELOG.md) until versioning the release. Keep prior entries
 for version history.
 
-Follow the [release checklist](docs/verification.md#release-checklist),
-record the exact tested commit and archive digest, and review assets and
-notices before publishing. Release a tag and archive from the same
-revision.
+Follow the [release checklist](docs/verification.md#release-checklist) and
+run `npm run package:macos:release --prefix server` from the clean release
+commit on Apple Silicon. Attach the DMG, app ZIP, standalone SEA ZIP and
+`SHA256SUMS.txt` to the matching Git tag. Review assets and notices before
+publishing and compare the uploaded digests with the generated checksum file.

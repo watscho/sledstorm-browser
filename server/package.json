@@ -1,7 +1,7 @@
 {
   "name": "sledstorm-server",
   "private": true,
-  "version": "1.3.1",
+  "version": "1.4.0",
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -9,7 +9,9 @@
     "build": "node scripts/build.mjs",
     "build:sea": "node scripts/build-sea.mjs",
     "package:macos": "node scripts/package-macos.mjs",
+    "package:macos:dmg": "node scripts/macos-release.mjs --dmg",
     "package:macos:zip": "node scripts/macos-release.mjs",
+    "package:macos:release": "node scripts/macos-release.mjs --all",
     "smoke": "node --test \"smoke/*.test.mjs\"",
     "verify": "node scripts/verify.mjs"
   },

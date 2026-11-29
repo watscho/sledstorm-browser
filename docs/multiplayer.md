@@ -2,10 +2,11 @@
 
 ## Host
 
-Start the [macOS app preview](sled-storm-server.md#first-run) or
-[Python source launcher](setup.md#start-and-stop). Choose a disc policy and
-copy the full private HTTPS invitation. Share it with your players. The
-`127.0.0.1` address is for the computer opening it.
+Open the [macOS app](sled-storm-server.md#first-run) or start the
+[Python source launcher](setup.md#start-and-stop). In the macOS app, select
+**Multiplayer**, set the disc policy and race view, then click **Start Server**.
+On either host, copy the full private HTTPS invitation once it is available.
+Share it with your players. The `127.0.0.1` address is for the computer opening it.
 
 Keep the hosting computer awake and the server running. The packaged room
 can stay open with zero players. Python's browser-hosted mode uses the
@@ -19,7 +20,7 @@ creator's tab to run the room.
 3. In **Game files** or the join dialog, use a matching **CUE and eleven BIN
    tracks**, choose a **saved ZIP**, or select **Download from server** when
    available.
-4. Click **Join game**, wait for **LIVE**, and click the game to focus the
+4. Click **Join Room** or **Join game**, wait for **LIVE**, and click the game to focus the
    keyboard.
 
 Choose game files from the same PAL SLES-02194 disc, including every music
@@ -33,15 +34,16 @@ tracks. Each guest can make their own choice among the offered sources.
 
 | Situation | What happens |
 | --- | --- |
-| Package download interrupted at the same address | Reload the invitation to reuse verified chunks where the browser can store them. |
+| Download cancelled or interrupted at the same address | Choose server download again to reuse verified chunks where the browser could store them. |
 | Host restarts and gets a new Quick Tunnel address | Browser progress belongs to the old address. Choose the previously saved ZIP again on the new one. |
 | Browser supports keeping file handles | The launcher can remember your selection per address. If access expires, **Join game** can ask for it again. |
 | Browser uses a file input or refuses storage | Choose files again as needed. The download remains available where the host allows it. |
 
 When the browser offers **Save a ZIP and join**, keeping the ZIP makes
-future joins at a new address quicker. A deflated ZIP can use substantial
-additional memory. Prefer individual tracks or a stored ZIP on a machine
-with limited RAM. Preview chunk/resume behavior is described in the
+future joins at a new address quicker. Progress appears in the join area.
+Press **Cancel** while downloading to stop and return to **Game files**.
+A deflated ZIP can use substantial additional memory. Prefer individual
+tracks or a stored ZIP on a machine with limited RAM. See the
 [server guide](sled-storm-server.md#disc-policy).
 
 ## Start a race
@@ -55,12 +57,12 @@ with limited RAM. Preview chunk/resume behavior is described in the
 5. With Classic controls, steer with the arrows, hold **S** to accelerate,
    press **Enter** to pause and **W** to go back in menus.
 
-A room has up to four controllers. In a Mac Launcher room using the
-verified PAL disc, open **Display and audio** before joining and choose
-**Race view**. **Personal camera** fills your screen with your racer's view
-and HUD, in 4:3 or widescreen. **Split screen** shows all racers in the
-original 4:3 layout. Each browser remembers its choice. The shared
-pause/options menu keeps its original 4:3 shape.
+A room has up to four controllers. On a verified PAL disc, the host chooses
+**Race view** in the Mac launcher before pressing **Start Server**.
+**Personal camera** gives each player their own racer's view and HUD, in
+4:3 or widescreen. **Split screen** shows all racers in the original 4:3
+layout. The view applies to everyone in the room. Stop and start the server
+to change it.
 
 ## Reconnect or stop
 

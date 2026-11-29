@@ -134,6 +134,40 @@ const NOTES = {
   full: ' · browser storage is full, a reload fetches the unsaved part again',
 };
 
+test('cancel stops both active chunk requests and releases the part store without removing it', async () => {
+  const fixture = archiveOf('abcdefghij');
+  const cancel = new AbortController();
+  const signals = [];
+  let closed = false, removed = false;
+  const store = Object.assign(memoryPartStore(fixture.archive), {
+    close() { closed = true; },
+    async remove() { removed = true; },
+  });
+  const server = archiveServer(fixture, (_index, _attempt, { signal }) => {
+    signals.push(signal);
+    if (signals.length === CONCURRENCY) queueMicrotask(() => cancel.abort());
+  });
+  await assert.rejects(downloadDisc(info, options(server, { signal: cancel.signal, openStore: async () => store })),
+    { name: 'AbortError' });
+  assert.equal(signals.length, CONCURRENCY);
+  assert.ok(signals.every(signal => signal.aborted));
+  assert.equal(closed, true);
+  assert.equal(removed, false);
+});
+
+test('cancel stops the whole-disc fallback body', async () => {
+  const fixture = archiveOf('abcdefghij');
+  const cancel = new AbortController();
+  const server = fakeServer({ whole: (_attempt, { signal }) => new Response(bodyOf(fixture.bytes, signal), {
+    headers: { 'Content-Length': String(fixture.bytes.length) },
+  }) });
+  await assert.rejects(downloadDisc(info, options(server, {
+    signal: cancel.signal,
+    report(_text, percent) { if (percent === 100) cancel.abort(); },
+  })), { name: 'AbortError' });
+  assert.equal(server.requests.at(-1), '/disc.zip');
+});
+
 test('the manifest\'s 404 falls back to the whole /disc.zip', async () => {
   const fixture = archiveOf('abcdefghij');
   const server = fakeServer({ whole: (attempt, init) => ok(fixture.bytes, init.signal) });

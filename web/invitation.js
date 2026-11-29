@@ -13,6 +13,7 @@ export function parseInvitation(hash) {
   if (!versions.includes(value?.v) || !/^[a-f0-9]{24}$/.test(value.room) || !/^[a-f0-9]{64}$/.test(value.token)
     || !['all', 'original'].includes(value.progress) || typeof value.camera !== 'boolean'
     || (value.nativeCamera !== undefined && (value.v !== invitationVersion || value.nativeCamera !== true || !value.camera))
+    || (value.raceView !== undefined && (value.raceView !== 'split' || value.nativeCamera !== true))
     || value.recovery !== undefined) throw new Error('Invalid or outdated invitation. Ask the host for a new complete link.');
   return value;
 }

@@ -11,6 +11,8 @@ while sharing the game's menus, races and pause state.
 
 ## Choose how to run it
 
+**[Download Sled Storm Browser 1.4.0](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0)**
+
 | What you want to do | What to use |
 | --- | --- |
 | Join a friend's room | Open the full invitation in a compatible desktop browser. |
@@ -28,15 +30,15 @@ runs the server. [Joining and racing](docs/multiplayer.md) ·
 
 ### macOS app
 
-Use the app for day-to-day play and hosting on Apple Silicon. The preview
-bundles the server, emulator, Chromium and `cloudflared`. Its native window
-handles setup and room controls. The game opens in your browser. Use a
-supplied preview ZIP or build one locally. [Build the macOS preview](docs/sled-storm-server.md#build-it)
+The Apple Silicon app bundles the server, emulator, Chromium and
+`cloudflared`. Its native window handles setup and room controls. The game
+opens in your browser. [Downloads and install options](docs/sled-storm-server.md#downloads)
 
-1. Extract the preview ZIP and open **Sled Storm Server.app**.
-2. In **Settings**, choose your PAL game folder.
-3. Choose **Single Player** for offline play, or **Multiplayer** to open a
-   dedicated room. For internet play, send guests the full link from
+1. Open the DMG and drag **Sled Storm Server** into **Applications**.
+2. Open the app from **Applications** and choose your PAL game folder.
+3. Select **Single Player** and click **Play** for offline play. For
+   **Multiplayer**, choose a race view and click **Start Server**. For
+   internet play, send guests the full link from
    **Copy Invite** once the public address is ready.
 
 Use **Stop Server** to close the room and keep the app open. Closing the
@@ -48,12 +50,12 @@ If players are in the room, confirm before disconnecting them.
 
 SEA means **Single Executable Application**. `SledStormServer` bundles the
 project's server and the Node.js runtime into one executable.
-Keep the generated `resources/` directory beside it. The macOS app uses
+Keep the `resources/` directory beside it. The macOS app uses
 the same server. Run SEA directly when you want command-line control or
 the browser admin panel for dedicated hosting.
 
-After [preparing the emulator](docs/setup.md#one-time-setup), build SEA
-from the repository root and open its panel.
+Extract the standalone ZIP from the release and run `./SledStormServer panel`
+from its folder. To build from a checkout, first [prepare the emulator](docs/setup.md#one-time-setup).
 
 ```sh
 npm ci --prefix server
@@ -94,8 +96,9 @@ Use a lawfully obtained PAL SLES-02194 CUE and all eleven BIN tracks. A
 guest can select matching files or a ZIP, or download game data if the
 host allows it. Enable downloads only for files you may distribute.
 
-The packaged server can resume a download at the same Quick Tunnel
-address. When a new tunnel gives you a different address, choose your
+The Join Room area shows the download and lets you cancel to choose another
+source. A download can resume at the same Quick Tunnel address. When a new
+tunnel gives you a different address, choose your
 saved ZIP again in **Game files**. [Disc setup](docs/setup.md#add-the-game-files)
 · [Downloads and browser storage](docs/multiplayer.md#disc-downloads-and-browser-storage)
 
@@ -114,10 +117,10 @@ saved ZIP again in **Game files**. [Disc setup](docs/setup.md#add-the-game-files
 
 ## Release status
 
-**Version 1.3.1.** The macOS app and SEA are internal Apple Silicon
-previews. The Python launcher is the established source workflow.
-Developer ID signing, notarization, clean-Mac installation and the full
-cross-device race matrix are still open.
+**Version 1.4.0.** The Apple Silicon app is available as a DMG and a ZIP for
+macOS 15 or later. The standalone SEA ZIP provides terminal control. The
+release also includes GitHub's source archives and checksums for all three
+macOS downloads.
 
 [Documentation](docs/README.md) ·
 [Release checklist and verification](docs/verification.md) ·

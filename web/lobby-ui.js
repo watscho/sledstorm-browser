@@ -47,9 +47,7 @@ export function initLobby(notify, returnToLobby) {
   const enhanced = $('#enhanced-render');
   const progress = $('#progress');
   const camera = $('#camera');
-  const raceView = $('#race-view');
-  const raceViewSetting = $('#race-view-setting');
-  const splitScreen = () => !raceViewSetting.hidden && raceView.value === 'split';
+  let roomView;
   const volume = $('#volume');
   const drawDistance = $('#draw-distance');
   const keepGameData = $('#keep-game-data');
@@ -64,7 +62,6 @@ export function initLobby(notify, returnToLobby) {
   paintGraphics();
   if ([...progress.options].some(option => option.value === preferences.progress)) progress.value = preferences.progress;
   if (typeof preferences.camera === 'boolean') camera.checked = preferences.camera;
-  if (preferences.raceView === 'split') raceView.value = 'split';
   if (typeof preferences.keepGameData === 'boolean') keepGameData.checked = preferences.keepGameData;
   if (Number.isInteger(preferences.volume) && preferences.volume >= 0 && preferences.volume <= 100) volume.value = preferences.volume;
   let widescreenAvailable = false;
@@ -91,7 +88,7 @@ export function initLobby(notify, returnToLobby) {
     $('#launch').classList.toggle('is-ready', state.status === 'ready');
   };
   const refresh = () => {
-    wideOption.disabled = !widescreenAvailable || splitScreen();
+    wideOption.disabled = !widescreenAvailable;
     drawDistance.disabled = locked || wideOption.disabled;
     aspect.value = wideOption.disabled ? 'original' : graphics.settings.aspect;
     drawDistance.value = wideOption.disabled ? 0 : graphics.settings.drawDistance;
@@ -106,9 +103,8 @@ export function initLobby(notify, returnToLobby) {
         ? ' This view uses 4:3 and Original distance. Your preference is kept.' : '');
     $('#summary-graphics').textContent = GRAPHICS_LABELS[graphics.preset];
     $('#summary-progress').textContent = $('#progress').selectedOptions[0].textContent;
-    $('#summary-camera').textContent = raceViewSetting.hidden
-      ? camera.checked ? 'Personal view' : 'Original shared view'
-      : raceView.selectedOptions[0].textContent;
+    $('#summary-camera').textContent = roomView === 'split' ? 'Split screen'
+      : roomView === 'personal' ? 'Personal camera' : camera.checked ? 'Personal view' : 'Original shared view';
     $('#summary-image').textContent = image.selectedOptions[0].textContent +
       (enhanced.checked ? ' · 2×' : '');
     $('#summary-aspect').textContent = aspect.selectedOptions[0].textContent;
@@ -135,7 +131,6 @@ export function initLobby(notify, returnToLobby) {
     } else if (input === image) rememberFilter(image.value);
     else if (input === progress) remember({ progress: progress.value });
     else if (input === camera) remember({ camera: camera.checked });
-    else if (input === raceView) remember({ raceView: raceView.value });
     else if (input === enhanced) commitGraphics(customizeGraphics(graphics, { enhanced: enhanced.checked }));
     else if (input === volume) remember({ volume: Number(volume.value) });
     else if (input === keepGameData) remember({ keepGameData: keepGameData.checked });
@@ -148,10 +143,6 @@ export function initLobby(notify, returnToLobby) {
     }
     commitGraphics(restoreGraphics());
     if (!$('#camera').disabled) $('#camera').checked = true;
-    if (!raceViewSetting.hidden) {
-      raceView.value = 'personal';
-      remember({ raceView: raceView.value });
-    }
     keepGameData.checked = true;
     keepGameData.dispatchEvent(new Event('change'));
     remember({ volume: 50, keepGameData: true,
@@ -241,14 +232,13 @@ export function initLobby(notify, returnToLobby) {
       refresh();
     },
     inputOptions: () => controls.options(),
-    raceView: () => raceViewSetting.hidden ? undefined : raceView.value,
     solo() {
       camera.disabled = true;
       $('#shared-camera-setting').hidden = true;
       $('#summary-camera').parentElement.hidden = true;
       $('#room-note').hidden = true;
     },
-    guest({ packaged = false, personalCamera = false } = {}) {
+    guest({ packaged = false, roomView: view } = {}) {
       const label = packaged ? 'Join Room' : 'Join game';
       $('#launch-label').textContent = label;
       $('#summary-session').textContent = 'Join existing room';
@@ -256,7 +246,7 @@ export function initLobby(notify, returnToLobby) {
       $('#room-note').textContent = 'Progress and camera settings come from the host.';
       if (packaged) {
         $('#tab-game').hidden = true;
-        raceViewSetting.hidden = !personalCamera;
+        roomView = view;
         $('#bios').closest('.field').hidden = true;
         if ($('#tab-game').tabIndex === 0) activate($('#tab-display'), false);
       }

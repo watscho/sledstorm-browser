@@ -41,30 +41,29 @@ function choice(target, checked, enabled) {
 /** The details as they were last written: their lines are made anew only when they change. */
 let listed = '[]';
 
-function render(view, page, manualInvite) {
-  const native = page !== null;
-  const home = page === 'home';
-  const settings = page === 'settings';
+function render(view, mode, manualInvite) {
+  const native = mode !== null;
+  const solo = mode === 'solo';
+  const multiplayer = mode === 'multiplayer';
   set(element('application'), 'textContent', view.application);
   set(element('headline'), 'textContent', view.headline);
-  show(element('headline'), !home || view.setup === null);
+  show(element('headline'), !solo || view.hosting || view.setup === null);
   write(element('sentence'), view.sentence);
 
   const { setup } = view;
-  show(element('mode-chooser'), home && setup !== null);
-  set(element('solo'), 'disabled', view.diagnostics?.enabled !== true);
-  set(element('multiplayer'), 'disabled', view.diagnostics?.enabled !== true);
-  write(element('disc-summary'), setup?.folder && !setup.problem ? `Disc: ${setup.folder.split('/').filter(Boolean).at(-1)}` : 'Choose a folder in Settings or select files in the game.');
-  show(element('navigation'), native && setup !== null);
-  show(element('back'), !home);
-  show(element('show-settings'), !settings);
-  show(element('settings'), setup !== null && (!native || settings));
-  if (native) set(element('settings'), 'open', settings);
-  show(element('setup'), setup !== null && (!native || settings));
-  show(element('setup-unfinished'), setup?.unfinished === true);
+  show(element('mode-chooser'), native && setup !== null);
+  choice(element('solo'), solo, setup !== null);
+  choice(element('multiplayer'), multiplayer, setup !== null);
+  show(element('settings'), setup !== null && !solo);
+  show(element('settings-summary'), !native);
+  if (native) set(element('settings'), 'open', true);
+  show(element('setup'), setup !== null);
+  show(element('disc-policy'), !solo);
+  show(element('local-only-note'), !native);
+  show(element('setup-unfinished'), !solo && setup?.unfinished === true);
   show(element('no-folder'), setup !== null && setup.folder === null);
   write(element('folder'), setup?.folder ?? null);
-  write(element('game'), view.game);
+  write(element('game'), solo ? null : view.game);
   set(element('choose-folder'), 'disabled', setup?.locked !== false);
   choice(element('policy-shared-allowed'), setup?.policy === 'shared-allowed', setup?.locked === false);
   choice(element('policy-local-only'), setup?.policy === 'local-only', setup?.locked === false);
@@ -75,30 +74,32 @@ function render(view, page, manualInvite) {
   choice(element('progress-original'), options?.progress === 'original', options?.locked === false);
   show(element('room-camera-setting'), !native);
   choice(element('camera'), options?.camera === true, options?.locked === false);
-  write(element('room-options-note'), options === null ? null : native
-    ? 'Unlocked content requires the verified PAL disc.'
-    : options.note);
+  show(element('native-race-view'), multiplayer && options !== null);
+  choice(element('room-view-personal'), options?.camera === true, options?.locked === false);
+  choice(element('room-view-split'), options?.camera === false, options?.locked === false);
+  write(element('room-options-note'), options?.note ?? null);
 
-  button(element('start'), view.start);
-  button(element('stop'), view.stop);
-  button(element('new-game'), view.newGame);
-  show(element('hosting'), view.start !== null && (!native || page === 'room'));
+  button(element('play'), solo && setup ? { enabled: view.diagnostics?.enabled === true } : null);
+  button(element('start'), !native || (multiplayer && (!view.hosting || view.start?.enabled)) ? view.start : null);
+  button(element('stop'), !native || view.hosting ? view.stop : null);
+  button(element('new-game'), solo ? null : view.newGame);
+  show(element('hosting'), view.start !== null);
 
   const url = view.invite?.url ?? null;
   const note = view.invite?.note ?? null;
   write(element('players'), view.players);
-  show(element('players-line'), view.players !== null && (!native || page === 'room'));
-  show(element('copy-room-invite'), page === 'room' && url !== null);
-  write(element('public-status'), page === 'room' ? note : null);
-  write(element('invite-note'), note);
+  show(element('players-line'), view.players !== null && (!native || (multiplayer && view.hosting)));
+  show(element('copy-room-invite'), multiplayer && url !== null);
+  write(element('public-status'), multiplayer ? note : null);
+  write(element('invite-note'), native ? null : note);
   // A link that is not offered is not kept either.
   set(element('invite-url'), 'value', url ?? '');
-  show(element('invite'), url !== null && (!native || (page === 'room' && manualInvite)));
+  show(element('invite'), url !== null && (!native || (multiplayer && manualInvite)));
   if (view.openGame === null) element('open-game').removeAttribute('href');
   else set(element('open-game'), 'href', view.openGame);
   set(element('open-game'), 'ariaDisabled', String(view.openGame === null));
-  show(element('open-game'), view.start !== null);
-  show(element('room'), !native && (view.newGame?.shown === true || url !== null || note !== null));
+  show(element('open-game'), native ? multiplayer && view.openGame !== null : view.start !== null);
+  show(element('room'), !native && note !== null);
 
   show(element('options'), !native && view.autoStart !== null);
   choice(element('auto-start'), view.autoStart?.checked === true, view.autoStart?.enabled === true);
@@ -159,28 +160,20 @@ async function connect() {
 
   const browser = window.webkit?.messageHandlers?.openGame;
   const pasteboard = window.webkit?.messageHandlers?.copyInvite;
-  let page = browser ? 'home' : null;
+  if (browser) element('launcher').className = 'native-launcher';
+  let mode = null;
   let manualInvite = false;
-  let startAfterSetup = false;
   let currentView;
   function select(next) {
-    page = next;
+    mode = next;
     manualInvite = false;
     if (currentView) display(currentView);
   }
   function display(view) {
     currentView = view;
-    if (startAfterSetup && view.start?.enabled && !view.setup?.repair) {
-      startAfterSetup = false;
-      page = 'room';
-      queueMicrotask(() => { if (page === 'room') void panel.start(); });
-    }
-    if (page === 'room' && view.setup?.repair) {
-      startAfterSetup = true;
-      page = 'settings';
-    }
+    if (browser && mode === null && view.setup) mode = view.hosting ? 'multiplayer' : 'solo';
     if (!view.invite?.url) manualInvite = false;
-    render(view, page, manualInvite);
+    render(view, mode, manualInvite);
   }
   const panel = createPanel({
     ask,
@@ -204,17 +197,9 @@ async function connect() {
       if (event.repeat) event.preventDefault();
     });
   };
-  onPress(element('solo'), () => panel.solo());
-  onPress(element('multiplayer'), () => {
-    if (currentView?.stop?.enabled || currentView?.openGame) {
-      select('room');
-      return;
-    }
-    startAfterSetup = true;
-    select('settings');
-  });
-  onPress(element('back'), () => { startAfterSetup = false; select('home'); });
-  onPress(element('show-settings'), () => select('settings'));
+  element('solo').addEventListener('change', () => select('solo'));
+  element('multiplayer').addEventListener('change', () => select('multiplayer'));
+  onPress(element('play'), () => panel.solo());
   onPress(element('copy-room-invite'), async () => {
     manualInvite = !await panel.copyInvite();
     display(currentView);
@@ -230,6 +215,8 @@ async function connect() {
   for (const progress of [element('progress-all'), element('progress-original')])
     progress.addEventListener('change', event => panel.setOptions({ progress: event.target.value }));
   element('camera').addEventListener('change', event => panel.setOptions({ camera: event.target.checked }));
+  for (const view of [element('room-view-personal'), element('room-view-split')])
+    view.addEventListener('change', event => panel.setOptions({ camera: event.target.value === 'personal' }));
   onPress(element('start'), () => panel.start());
   onPress(element('stop'), () => panel.stop());
   if (browser) element('open-game').addEventListener('click', event => {

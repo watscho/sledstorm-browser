@@ -46,7 +46,6 @@
       </div>
       <div class="settings-panel" id="panel-display" role="tabpanel" aria-labelledby="tab-display" tabindex="0" hidden>
         <div class="section-title"><h2>Display and audio</h2><span>02 / 04</span></div>
-        <div class="field" id="race-view-setting" hidden><label for="race-view">Race view</label><select id="race-view" aria-describedby="race-view-help"><option value="personal">Personal camera</option><option value="split">Split screen</option></select><p class="field-help" id="race-view-help">Show only your racer or see everyone on a split screen. This setting applies to your browser.</p></div>
         <div class="field graphics-preset"><label for="graphics-preset">Graphics preset</label><select id="graphics-preset" aria-describedby="graphics-preset-help graphics-custom-help"><option value="performance">Performance</option><option value="balanced">Balanced</option><option value="quality" selected>Quality</option><option value="custom">Custom</option></select><p class="field-help" id="graphics-preset-help">16:9 · Clean · 2× · +100% distance.</p><p class="field-help" id="graphics-custom-help">Adjust any graphics setting below to switch to Custom. Volume is independent.</p></div>
         <div class="field"><label for="aspect">Race aspect ratio</label><select id="aspect" aria-describedby="aspect-help"><option value="original">4:3 · Original</option><option value="wide">16:9 · Widescreen</option></select><p class="field-help" id="aspect-help">16:9 works in solo PAL races and RetroArch rooms with personal cameras. Menus and shared split-screen use 4:3.</p></div>
         <div class="field"><label for="image">Image filter</label><select id="image"><option value="clean" selected>Clean · Sharp Bilinear</option><option value="crisp">Crisp pixels</option><option value="smooth">Smooth</option><option value="crt">CRT · Lottes</option></select><p class="field-help">Switch filters during play from the toolbar or with F7.</p></div>
@@ -126,13 +125,21 @@
         <div class="preview-title"><h2>Launch summary</h2><span aria-hidden="true">↗</span></div>
         <dl><div><dt>Session</dt><dd id="summary-session">New · up to 4 players</dd></div><div><dt>Game data</dt><dd id="summary-disc">Checking…</dd></div><div><dt>Camera</dt><dd id="summary-camera">Personal view</dd></div><div><dt>Progress</dt><dd id="summary-progress">All content unlocked</dd></div><div><dt>Graphics</dt><dd id="summary-graphics">Quality</dd></div><div><dt>Aspect ratio</dt><dd id="summary-aspect">4:3 · Original</dd></div><div><dt>Image</dt><dd id="summary-image">Clean · Sharp Bilinear</dd></div></dl>
         <div class="launch-actions">
-          <div class="launch-button-row">
+          <div class="launch-button-row" id="launch-buttons">
           <button class="primary-button" id="launch" type="button" disabled><span id="launch-label">Start game</span><span aria-hidden="true">↗</span></button>
           <button class="icon-button saves-library-link" id="saved-games" type="button" aria-label="Saved games" data-tooltip="Saved games" aria-haspopup="dialog" aria-controls="save-manager" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3h1zm3 0v6h9V3M7 21v-8h10v8"/></svg></button>
           </div>
+          <div class="launch-button-row" id="download-actions" hidden>
+            <div class="launch-download">
+              <p id="download-status"></p>
+              <progress id="download-progress" max="100" aria-label="Game data download"></progress>
+            </div>
+            <button class="secondary-button" id="cancel-download" type="button" aria-label="Cancel download">Cancel</button>
+          </div>
+          <p class="sr-only" id="download-announcement" role="status"></p>
         </div>
         <p class="launch-hint" id="launch-hint">First launch loads the full disc, including music.</p>
-        <p class="saved-note">PAL SLES-02194 / v1.3.1</p>
+        <p class="saved-note">PAL SLES-02194 / v1.4.0</p>
       </div>
     </aside>
     <section class="lobby-requirements" aria-labelledby="requirements-title">
@@ -205,7 +212,7 @@
     </details>
   </section>
 </main>
-<footer><span>SLED STORM / BROWSER EDITION</span><span>PS1 · 1999 / v1.3.1</span></footer>
+<footer><span>SLED STORM / BROWSER EDITION</span><span>PS1 · 1999 / v1.4.0</span></footer>
 </div>
 <dialog id="save-manager" class="saves-dialog" aria-labelledby="saves-title" aria-describedby="saves-intro">
   <header class="saves-header">
@@ -251,6 +258,6 @@
     <button class="text-button" value="cancel">Cancel</button>
   </form>
 </dialog>
-<script type="module" src="/app.js?v=1.3.1"></script>
+<script type="module" src="/app.js?v=1.4.0"></script>
 </body>
 </html>

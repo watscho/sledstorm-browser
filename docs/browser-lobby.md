@@ -6,7 +6,9 @@ for game data, invitations and the original multiplayer menus.
 
 ## Before launch
 
-In **Display and audio**, choose a graphics preset. Lower draw distance or
+The host chooses the race view before starting a packaged room. The
+**Launch summary** displays that choice. In **Display and audio**, choose a
+graphics preset. Lower draw distance or
 disable Enhanced 2× if the browser falls behind. Personal graphics can
 differ between players in the same room.
 

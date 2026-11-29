@@ -13,3 +13,9 @@ test('each source is read once, and the memory notice of a ZIP is announced', ()
   assert.match(html, /<p [^>]*id="disc-held"[^>]*aria-live="polite"/);
   assert.match(html, /<p [^>]*id="disc-selection"[^>]*role="status"/);
 });
+
+test('the download status and cancel button share the launch actions', () => {
+  const actions = html.split('class="launch-actions"')[1].split('id="launch-hint"')[0];
+  assert.match(actions, /<progress [^>]*id="download-progress"[^>]*aria-label="Game data download"/);
+  assert.match(actions, /<button [^>]*id="cancel-download"[^>]*>Cancel<\/button>/);
+});

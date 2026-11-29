@@ -13,8 +13,6 @@ section, details, footer { border-top: 1px solid color-mix(in srgb, currentColor
 #settings { margin-top: 1.25rem; }
 #settings > summary { font-size: 0.875rem; }
 #settings > section { margin-top: 1rem; }
-#navigation { margin: 0.75rem 0; }
-#mode-chooser { margin-bottom: 1rem; }
 .note { color: GrayText; font-size: 0.875rem; }
 /* A folder's path and a link are long words: they break where the line ends. */
 .path { overflow-wrap: anywhere; }
@@ -40,6 +38,62 @@ summary { cursor: pointer; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.5rem 0 0; }
 dt { color: GrayText; }
 dd { margin: 0; }
+
+.visually-hidden, .mode-chooser input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.native-launcher { accent-color: AccentColor; }
+.native-launcher header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: 0.9rem;
+}
+.native-launcher header p:empty { display: none; }
+.native-launcher #headline { margin: 0 0 0 auto; color: GrayText; font-size: 0.875rem; }
+.native-launcher :is(#players-line, #sentence) { flex-basis: 100%; margin: 0; }
+.native-launcher #players-line { gap: 0.35rem; font-size: 0.875rem; }
+.native-launcher #players { font-size: inherit; }
+.mode-chooser {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin: 0 0 1rem;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, CanvasText 6%, Canvas);
+}
+.mode-chooser label { margin: 0; cursor: pointer; }
+.mode-chooser span {
+  display: grid;
+  min-height: 2.25rem;
+  place-items: center;
+  text-align: center;
+  padding-inline: 0.4rem;
+  border-radius: 0.35rem;
+  font-weight: 600;
+}
+.mode-chooser input:checked + span { background: AccentColor; color: AccentColorText; }
+.mode-chooser input:focus-visible + span { outline: 2px solid Highlight; outline-offset: 2px; }
+.native-launcher section, .native-launcher footer { margin-bottom: 0.75rem; padding-top: 0.6rem; }
+.native-launcher #settings { border: 0; margin: 0; padding: 0; }
+.native-launcher #settings > section { margin-top: 0; }
+.native-launcher #disc-policy { margin-top: 0.65rem; }
+.native-launcher .room-options-grid { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+.native-launcher .room-options-grid fieldset { flex: 1 1 10rem; margin: 0; }
+.native-launcher #room-options h2 { display: none; }
+.native-launcher #room-options-note { margin-bottom: 0; }
+.native-launcher #hosting { margin: 0 0 0.85rem; }
+.native-launcher :is(#play, #start):enabled { background: AccentColor; border-color: AccentColor; color: AccentColorText; }
 
 /* The rules above give an element a display of its own, which would show a hidden one. */
 [hidden] { display: none !important; }

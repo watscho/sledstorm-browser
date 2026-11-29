@@ -9,9 +9,8 @@ import type { Paths } from './paths.ts';
 export type DiscPolicy = 'local-only' | 'shared-allowed';
 
 /**
- * What the owner chose for the room: all content unlocked or the original progression, and separate
- * cameras or a shared one. Only the verified PAL disc plays them; any other disc plays the original
- * progression with a shared camera.
+ * The owner's choices for a verified PAL room. `camera` selects personal cameras when true and
+ * split screen when false. Other discs use the original progression and view.
  */
 export interface RoomPreference {
   progress: 'all' | 'original';
