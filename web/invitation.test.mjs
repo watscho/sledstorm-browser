@@ -39,6 +39,22 @@ test('copying an online invitation cannot return localhost before the tunnel is 
   assert.equal(new URL(publicLink).pathname, '/access/key');
 });
 
+test('a packaged room reports a pending public invite and copies it once both headers arrive', () => {
+  const local = 'http://127.0.0.1:8000/';
+  const origin = 'https://race.trycloudflare.com';
+  const path = '/access/' + '3'.repeat(48);
+  const room = { v: 8, room: '1'.repeat(24), token: '2'.repeat(64) };
+  const options = { progress: 'all', camera: true, nativeCamera: true, raceView: 'split' };
+  const managed = { serverRoom: true };
+  for (const [publicOrigin, accessPath] of [[null, null], [null, path], [origin, null]]) {
+    assert.throws(() => onlineInvitationUrl(local, accessPath, room, options, publicOrigin, managed),
+      { message: 'The public invite is not ready yet. Try again shortly or ask the host for the link.' });
+  }
+  const expected = invitationUrl(`${origin}/`, path, room, options);
+  assert.equal(onlineInvitationUrl(local, path, room, options, origin, managed), expected);
+  assert.equal(onlineInvitationUrl(`${origin}/`, path, room, options, null, managed), expected);
+});
+
 test('legacy personal links cannot be used as invitations', () => {
   const room = { v: 8, room: '1'.repeat(24), token: '2'.repeat(64) };
   const link = invitationUrl('https://game.example/', '/', room,

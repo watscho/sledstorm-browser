@@ -31,8 +31,11 @@ export function invitationUrl(href, accessPath, room, options, publicOrigin) {
   return url.href;
 }
 
-export function onlineInvitationUrl(href, accessPath, room, options, publicOrigin) {
+export function onlineInvitationUrl(href, accessPath, room, options, publicOrigin, { serverRoom = false } = {}) {
   const current = new URL(href);
+  if (serverRoom && (!accessPath || (!publicOrigin && current.protocol !== 'https:'))) {
+    throw new Error('The public invite is not ready yet. Try again shortly or ask the host for the link.');
+  }
   if (!publicOrigin && current.protocol !== 'https:') {
     throw new Error('Cloudflare Tunnel is not active. Start the online launcher with python3 tools/play-online.py.');
   }

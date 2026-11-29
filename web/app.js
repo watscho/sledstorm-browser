@@ -1239,7 +1239,7 @@ function copyRoomLink(id, getUrl) {
     const button = event.currentTarget;
     let url;
     try { url = await getUrl(); }
-    catch (error) { showActionNotice(error.message || 'Could not get an invitation.'); return; }
+    catch (error) { showActionNotice(error.message || 'Could not get an invitation.', true); return; }
     if (!url) return;
     let copied = false;
     try { await navigator.clipboard.writeText(url); copied = true; }
@@ -1269,7 +1269,7 @@ copyRoomLink('#copy-invite', async () => {
   const response = await fetch('/session-info', { cache: 'no-store' });
   if (!response.ok) throw new Error('Could not read invitation settings.');
   return onlineInvitationUrl(location.href, response.headers.get('x-invite-path'),
-    sharedRoom, roomOptions, response.headers.get('x-invite-origin'));
+    sharedRoom, roomOptions, response.headers.get('x-invite-origin'), { serverRoom: launchInfo?.serverRoom === true });
 });
 
 function startPerformanceDiagnostics() {

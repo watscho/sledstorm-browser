@@ -13,6 +13,8 @@ semantic versioning for the browser wrapper.
 - Guest downloads show progress in the Join Room area. Cancel stops the
   download and opens Game files so the player can switch sources. Verified
   chunks already stored by the browser can be used on a later attempt.
+- Copy invite link in the browser now reports when the macOS server's
+  public link is still being prepared and checks again on the next click.
 - Apple Silicon downloads include a drag-to-Applications DMG, an app ZIP
   and a standalone SEA ZIP. `SHA256SUMS.txt` covers all three files.
 

@@ -7,6 +7,8 @@ Open the [macOS app](sled-storm-server.md#first-run) or start the
 **Multiplayer**, set the disc policy and race view, then click **Start Server**.
 On either host, copy the full private HTTPS invitation once it is available.
 Share it with your players. The `127.0.0.1` address is for the computer opening it.
+If the room opens before the public address is ready, wait for **Copy Invite**
+in the macOS launcher or retry **Copy invite link** in the browser.
 
 Keep the hosting computer awake and the server running. The packaged room
 can stay open with zero players. Python's browser-hosted mode uses the
