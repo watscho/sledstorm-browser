@@ -893,12 +893,10 @@ test('the room\'s options follow the disc', () => {
   // The verified PAL disc plays as the owner chose, and its separate cameras are its native camera.
   assert.deepEqual(roomOptionsFor(true, { progress: 'all', camera: true }), { progress: 'all', camera: true, nativeCamera: true });
   assert.deepEqual(roomOptionsFor(true, { progress: 'original', camera: true }), { progress: 'original', camera: true, nativeCamera: true });
-  assert.deepEqual(roomOptionsFor(true, { progress: 'all', camera: false }), { progress: 'all', camera: false });
-  assert.deepEqual(roomOptionsFor(true, { progress: 'original', camera: false }), { progress: 'original', camera: false });
-  assert.deepEqual(roomOptionsFor(true, { progress: 'original', camera: false }, true),
-    { progress: 'original', camera: true, nativeCamera: true });
-  assert.deepEqual(roomOptionsFor(false, { progress: 'original', camera: true }, true),
-    { progress: 'original', camera: false });
+  assert.deepEqual(roomOptionsFor(true, { progress: 'all', camera: false }),
+    { progress: 'all', camera: true, nativeCamera: true, raceView: 'split' });
+  assert.deepEqual(roomOptionsFor(true, { progress: 'original', camera: false }),
+    { progress: 'original', camera: true, nativeCamera: true, raceView: 'split' });
   // Any other disc has neither unlocked content nor separate cameras, whatever was chosen.
   for (const progress of ['all', 'original'] as const)
     for (const camera of [true, false]) assert.deepEqual(roomOptionsFor(false, { progress, camera }), { progress: 'original', camera: false });

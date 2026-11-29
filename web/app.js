@@ -19,6 +19,13 @@ import {
 } from './game-data-folder.js';
 
 const launch = document.querySelector('#launch');
+const launchButtons = document.querySelector('#launch-buttons');
+const downloadActions = document.querySelector('#download-actions');
+const downloadStatus = document.querySelector('#download-status');
+const downloadProgress = document.querySelector('#download-progress');
+const downloadAnnouncement = document.querySelector('#download-announcement');
+const cancelDownload = document.querySelector('#cancel-download');
+const configuration = document.querySelector('#setup .configuration');
 const discInputs = { files: document.querySelector('#disc-files'), zip: document.querySelector('#disc-zip') };
 const biosInput = document.querySelector('#bios');
 const status = document.querySelector('#status');
@@ -312,12 +319,12 @@ const launcherInfo = fetch(solo ? '/solo/session-info' : '/session-info').then(a
   if (restored) copies[restored.kind] = { files: restored.files, handles: restored.handles };
   const remembered = packaged ? restored?.kind : lobby.lastDiscSource();
   lobby.discSources(offered, initialSource(offered, remembered, restored?.kind), canKeepCopies);
-  if (mode === 'room') lobby.guest({ packaged: true, personalCamera: invitation.nativeCamera === true });
+  if (mode === 'room') lobby.guest({ packaged: true, roomView: info.raceView ?? (invitation.camera ? 'personal' : 'shared') });
   if (solo) lobby.deferDiscChoice();
   for (const kind of Object.keys(copies)) describeCopy(kind);
   const nativeCamera = retroArch &&
     (invitation ? invitation.nativeCamera : new URLSearchParams(location.search).get('nativeCamera') !== '0');
-  lobby.widescreenAvailable(lab || (invitation ? Boolean(nativeCamera) : info.pal || info.discMode === 'local'));
+  lobby.widescreenAvailable(lab || (invitation ? Boolean(nativeCamera) && info.raceView !== 'split' : info.pal || info.discMode === 'local'));
   if (invitation && offered.includes('download') &&
       (quickTunnel ? canChooseGameArchive && info.archive : Boolean(window.caches))) {
     availableArchive = info.archive;
@@ -402,7 +409,7 @@ if (pendingLoadId) {
     }
   }).catch(() => {});
 }
-async function sharedDiscFile(info, keep) {
+async function sharedDiscFile(info, keep, { report = showStatus, signal, downloadComplete } = {}) {
   if (solo) {
     const response = await fetch('/solo/disc.zip', { cache: 'no-store' });
     if (!response.ok) throw new Error('The game folder is unavailable. Choose game files or a ZIP to play.');
@@ -418,8 +425,9 @@ async function sharedDiscFile(info, keep) {
     cache = await window.caches.open('sledstorm-disc-v1');
     const saved = await cache.match(url);
     if (saved?.headers.get('x-sledstorm-disc') === fingerprint) {
-      showStatus('Reading cached game data…');
+      report('Reading cached game data…');
       const blob = await saved.blob();
+      signal?.throwIfAborted();
       if (blob.size > 0) {
         if (!keep) discardGameData = async () => {
           const current = await cache.match(url);
@@ -435,12 +443,14 @@ async function sharedDiscFile(info, keep) {
   // "Download from server": the server's chunks, each checked before it counts and kept as a part in this origin's
   // private file system, so a reload fetches only what is missing; the whole /disc.zip where the server has no
   // chunk routes (D96 to D98).
-  const { file, discard } = await downloadDisc(info, { report: showStatus });
+  signal?.throwIfAborted();
+  const { file, discard } = await downloadDisc(info, { report, signal });
+  downloadComplete?.();
   // The parts are a staging area: they go once the emulator holds the disc, whatever is kept below (D99).
   const earlier = discardGameData;
   discardGameData = earlier ? async () => { try { await earlier(); } finally { await discard(); } } : discard;
   if (keep && zipDestination) {
-    showStatus('Saving game data…');
+    report('Saving game data…');
     let saved = false;
     try {
       await saveGameArchive(zipDestination, file);
@@ -455,7 +465,7 @@ async function sharedDiscFile(info, keep) {
     }
   }
   if (keep && cacheAllowed) {
-    showStatus('Saving game data in this browser…');
+    report('Saving game data in this browser…');
     try {
       cache ??= await window.caches.open('sledstorm-disc-v1');
       await cache.put(url, new Response(file, { headers: { 'x-sledstorm-disc': fingerprint } }));
@@ -465,6 +475,46 @@ async function sharedDiscFile(info, keep) {
     }
   }
   return file;
+}
+
+async function downloadForJoin(info, keep) {
+  const controller = new AbortController();
+  const report = (text, percent) => {
+    downloadStatus.textContent = text;
+    const phase = text.split(' · ', 1)[0];
+    if (downloadAnnouncement.textContent !== phase) downloadAnnouncement.textContent = phase;
+    if (percent === undefined) downloadProgress.removeAttribute('value');
+    else downloadProgress.value = percent;
+  };
+  const cancel = () => {
+    cancelDownload.disabled = true;
+    controller.abort();
+    report('Cancelling download…');
+  };
+  cancelDownload.disabled = false;
+  cancelDownload.addEventListener('click', cancel);
+  showStatus('');
+  launchButtons.hidden = true;
+  downloadActions.hidden = false;
+  configuration.inert = true;
+  report('Preparing download…');
+  cancelDownload.focus({ preventScroll: true });
+  try {
+    return await sharedDiscFile(info, keep, {
+      signal: controller.signal,
+      report(text, percent) { if (!controller.signal.aborted) report(text, percent); },
+      downloadComplete() { cancelDownload.disabled = true; },
+    });
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+    return null;
+  } finally {
+    cancelDownload.removeEventListener('click', cancel);
+    downloadActions.hidden = true;
+    launchButtons.hidden = false;
+    configuration.inert = false;
+    downloadAnnouncement.textContent = '';
+  }
 }
 
 launch.addEventListener('click', () => startGame());
@@ -529,6 +579,9 @@ async function startGame(loadRequest) {
   let resumeSnapshot = loadRequest?.state;
   try {
     launchInfo = { ...await launcherInfo };
+    if (invitation && launchInfo.serverRoom && invitation.raceView !== launchInfo.raceView)
+      throw new Error('This invitation has different race-view settings. Ask the host for a new link.');
+    if (invitation?.raceView) roomOptions.raceView = invitation.raceView;
     const nativeCamera = dedicatedWorker?.nativeCamera ?? (invitation
       ? invitation.nativeCamera === true
       : new URLSearchParams(location.search).get('nativeCamera') !== '0');
@@ -567,6 +620,15 @@ async function startGame(loadRequest) {
     if ((hardwarePreview || accelerated) && widescreen && launchInfo.pal) {
       try { ({ enableHardwarePreview } = await import('./hardware-preview.js')); }
       catch { if (hardwarePreview) showActionNotice('WebGL2 preview files are unavailable. Using the software renderer.'); }
+    }
+    if (invitation && !disc) {
+      discArchive = await downloadForJoin(launchInfo, keep);
+      if (!discArchive) {
+        launch.disabled = changeGameData.disabled = false;
+        lobby.showDiscChoice();
+        showStatus('Download cancelled. Choose how to load the game files.');
+        return;
+      }
     }
     if (canSaveSolo || (canManageSaves && retroArch && launchInfo.serverRoom)) {
       try {
@@ -752,7 +814,7 @@ async function startGame(loadRequest) {
       }
     },
   });
-  showStatus('Loading emulator and disc…');
+  showStatus(invitation && discArchive ? 'Starting emulator…' : 'Loading emulator and disc…');
   if (!discFiles && !discArchive) {
     try {
       window.EJS_gameUrl = dedicatedWorker ? '/disc.zip' : await sharedDiscFile(launchInfo, keep);
@@ -911,7 +973,7 @@ function startRetroArchRoom() {
   const drive = dedicatedWorker ? () => {} : driveRetroPad(emulator, lobby.inputOptions());
   // Asset and HUD hooks affect the emulated console. The headless runtime
   // applies the same hooks as every player while skipping local rendering.
-  const view = roomViewFlags(roomOptions, { mode, raceView: lobby.raceView(), worker: Boolean(dedicatedWorker) });
+  const view = roomViewFlags(roomOptions, { mode, worker: Boolean(dedicatedWorker) });
   const soloView = launchInfo.pal && slot === 0 &&
     (module.sledWidescreen || module.sledEnhancedGraphics || module.sledDrawDistance) ? 32 : 0;
   module._sled_view_configure(slot, view | soloView);

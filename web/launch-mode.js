@@ -9,10 +9,10 @@ export function launchMode({ packaged, local, pathname, invitationVersion, worke
   return 'invalid';
 }
 
-export function roomViewFlags({ camera, nativeCamera }, { mode, raceView, worker = mode === 'worker' }) {
+export function roomViewFlags({ camera, nativeCamera, raceView }, { mode, worker = mode === 'worker' }) {
   if (!camera) return 0;
   const shared = 2 | (nativeCamera ? 16 : 0);
   if (worker) return shared;
-  if (nativeCamera && mode === 'room' && raceView === 'split') return shared | 64;
+  if (nativeCamera && raceView === 'split') return shared | 64;
   return shared | 1 | (nativeCamera ? 4 : 0);
 }

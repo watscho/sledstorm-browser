@@ -17,11 +17,12 @@ test('the experimental client still uses its original dispatcher', () => {
   assert.equal(launchMode({ packaged: false, local: true, pathname: '/', invitationVersion: 6 }), 'source');
 });
 
-test('split-screen and personal players keep the same shared hooks as the room worker', () => {
+test('the server race view selects the rendering flags for every player', () => {
   const room = { camera: true, nativeCamera: true };
   assert.equal(roomViewFlags(room, { mode: 'worker' }), 2 | 16);
-  assert.equal(roomViewFlags(room, { mode: 'room', raceView: 'split' }), 2 | 16 | 64);
-  assert.equal(roomViewFlags(room, { mode: 'room', raceView: 'personal' }), 2 | 16 | 1 | 4);
+  assert.equal(roomViewFlags({ ...room, raceView: 'split' }, { mode: 'room' }), 2 | 16 | 64);
+  assert.equal(roomViewFlags(room, { mode: 'room', raceView: 'split' }), 2 | 16 | 1 | 4);
+  assert.equal(roomViewFlags({ ...room, raceView: 'split' }, { mode: 'worker' }), 2 | 16);
   assert.equal(roomViewFlags(room, { mode: 'source' }), 2 | 16 | 1 | 4);
   assert.equal(roomViewFlags(room, { mode: 'source', worker: true }), 2 | 16);
   assert.equal(roomViewFlags({ camera: false }, { mode: 'room' }), 0);

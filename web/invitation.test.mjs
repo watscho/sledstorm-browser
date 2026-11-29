@@ -55,6 +55,17 @@ test('the experimental native camera setting travels with the room invitation', 
   assert.throws(() => parseInvitation(new URL(invalid).hash), /Invalid or outdated/);
 });
 
+test('split screen is carried by a native room invitation', () => {
+  const room = { v: 8, room: '1'.repeat(24), token: '2'.repeat(64) };
+  const options = { progress: 'all', camera: true, nativeCamera: true, raceView: 'split' };
+  const link = invitationUrl('https://game.example/', '/', room, options);
+  assert.deepEqual(parseInvitation(new URL(link).hash), { ...room, ...options });
+  for (const change of [{ nativeCamera: undefined }, { raceView: 'custom' }]) {
+    const invalid = invitationUrl(link, '/', room, { ...options, ...change });
+    assert.throws(() => parseInvitation(new URL(invalid).hash), /Invalid or outdated/);
+  }
+});
+
 test('an invitation of the earlier version is refused in its own words', () => {
   const room = { room: '1'.repeat(24), token: '2'.repeat(64) };
   const earlier = '#' + btoa(JSON.stringify({ v: 7, ...room, progress: 'all', camera: true, nativeCamera: true }));

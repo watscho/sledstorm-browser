@@ -74,6 +74,7 @@ function settings(options) {
     fetch: options.fetch ?? ((...args) => globalThis.fetch(...args)),
     openStore: options.openStore ?? openPartStore,
     report: options.report ?? (() => {}),
+    signal: options.signal,
     sleep: options.sleep ?? sleep,
     deadlines: { answer: ANSWER_DEADLINE_MS, stall: STALL_DEADLINE_MS, wait: WAIT_BUDGET_MS, ...options.deadlines },
     retryDelays: options.retryDelays ?? RETRY_DELAYS,
@@ -141,14 +142,15 @@ async function sha256Hex(bytes) {
 
 /** Runs `work(index, signal)` over `indices` with `count` workers; the first error stops the others and is thrown
  *  once every worker has settled, so nothing writes after it. */
-async function runWorkers(indices, count, work) {
+async function runWorkers(indices, count, work, signal) {
   const queue = [...indices];
   const stop = new AbortController();
+  const workerSignal = signal ? AbortSignal.any([stop.signal, signal]) : stop.signal;
   let failure;
   const worker = async () => {
-    while (!stop.signal.aborted && queue.length) {
+    while (!workerSignal.aborted && queue.length) {
       const index = queue.shift();
-      try { await work(index, stop.signal); }
+      try { await work(index, workerSignal); }
       catch (error) {
         if (!failure) {
           failure = error;
@@ -159,6 +161,7 @@ async function runWorkers(indices, count, work) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(count, queue.length) }, worker));
+  signal?.throwIfAborted();
   if (failure) throw failure;
 }
 
@@ -176,7 +179,7 @@ async function fetchArchive(info, archive, store, o) {
       + noteOf(store);
     if (line === shown && !busy) return;
     shown = line;
-    o.report(line);
+    o.report(line, percent);
   };
 
   // A chunk's 404 reads the manifest again, once for every worker that meets it at the same time. Both workers share
@@ -258,6 +261,7 @@ async function fetchArchive(info, archive, store, o) {
       const asked = performance.now();
       try {
         const bytes = await requestPart(index, signal, o.deadlines.wait - waited);
+        signal.throwIfAborted();
         try { await store.put(index, bytes); }
         catch { throw new Failure('The chunk could not be kept.'); }
         received.delete(index);
@@ -293,11 +297,12 @@ async function fetchArchive(info, archive, store, o) {
   }
 
   const kept = new Set(await store.kept());
+  o.signal?.throwIfAborted();
   for (const index of kept) doneBytes += partLength(archive, index);
   let missing = archive.chunks.map((_, index) => index).filter(index => !kept.has(index));
   o.report('Downloading game data…' + noteOf(store));
   for (let check = 0; ; check++) {
-    await runWorkers(missing, CONCURRENCY, fetchPart);
+    await runWorkers(missing, CONCURRENCY, fetchPart, o.signal);
     // The whole archive is checked chunk by chunk before it is handed over: a part changed on disk after it was
     // counted is dropped and fetched again, once (D98).
     o.report('Checking game data…');
@@ -307,10 +312,12 @@ async function fetchArchive(info, archive, store, o) {
     if (file.size !== archive.size) throw new Error(stopped(store));
     missing = [];
     for (const [index, expected] of archive.chunks.entries()) {
+      o.signal?.throwIfAborted();
       const offset = index * archive.chunkSize;
       const bytes = await file.slice(offset, offset + partLength(archive, index)).arrayBuffer();
       if (await sha256Hex(bytes) !== expected) missing.push(index);
     }
+    o.signal?.throwIfAborted();
     if (!missing.length) return file;
     if (check === 1) throw new Error(CHANGED);
     for (const index of missing) {
@@ -327,9 +334,14 @@ async function fetchArchive(info, archive, store, o) {
  */
 export async function downloadDisc(info, options = {}) {
   const o = settings(options);
+  o.signal?.throwIfAborted();
   let manifest;
-  try { manifest = await readManifest(o); }
-  catch { throw new Error(UNAVAILABLE); }
+  try { manifest = await readManifest(o, o.signal); }
+  catch {
+    o.signal?.throwIfAborted();
+    throw new Error(UNAVAILABLE);
+  }
+  o.signal?.throwIfAborted();
   if (!manifest) return { file: await downloadWhole(options), chunked: false, discard: async () => {} };
   if (!fitsSession(manifest, info)) throw new Error(CHANGED);
   let store;
@@ -340,7 +352,10 @@ export async function downloadDisc(info, options = {}) {
         const file = await fetchArchive(info, manifest.archive, store, o);
         return { file, chunked: true, discard: () => store.remove() };
       } catch (error) {
-        if (!(error instanceof ArchiveChanged)) throw error;
+        if (!(error instanceof ArchiveChanged)) {
+          store.close?.();
+          throw error;
+        }
         // The parts of the archive the server no longer offers go; they never join the new one's (D97).
         await store.remove();
         if (switches === MAX_ARCHIVE_SWITCHES) throw new Error(CHANGED);
@@ -348,6 +363,7 @@ export async function downloadDisc(info, options = {}) {
       }
     }
   } catch (error) {
+    o.signal?.throwIfAborted();
     // A storage error is no sentence for the player: the download stopped, and its checked parts stay where saved.
     throw SENTENCES.has(error?.message) ? error : new Error(stopped(store));
   }
@@ -356,8 +372,10 @@ export async function downloadDisc(info, options = {}) {
 /** The whole /disc.zip: no stall deadline before the answer begins, only the answer deadline (D96). */
 export async function downloadWhole(options = {}) {
   const o = settings(options);
+  o.signal?.throwIfAborted();
   o.report('Downloading game data…');
   const transfer = new AbortController();
+  const signal = o.signal ? AbortSignal.any([transfer.signal, o.signal]) : transfer.signal;
   let deadline, blob, expectedSize;
   const arm = ms => {
     clearTimeout(deadline);
@@ -365,7 +383,7 @@ export async function downloadWhole(options = {}) {
   };
   try {
     arm(o.deadlines.answer);
-    const response = await o.fetch('/disc.zip', { cache: 'no-store', signal: transfer.signal });
+    const response = await o.fetch('/disc.zip', { cache: 'no-store', signal });
     if (response.status !== 200) throw new Error(hostChanged(response) ? HOST_CHANGED : UNAVAILABLE);
     arm(o.deadlines.stall);
     expectedSize = Number(response.headers.get('x-sledstorm-disc-size') ?? response.headers.get('content-length'));
@@ -374,21 +392,23 @@ export async function downloadWhole(options = {}) {
       transform(chunk, controller) {
         received += chunk.byteLength;
         arm(o.deadlines.stall);
-        const progress = expectedSize ? `${Math.min(100, Math.floor(received * 100 / expectedSize))}%`
-          : `${Math.floor(received / 1048576)} MiB`;
-        if (progress !== shown) o.report(`Downloading game data · ${progress}`);
+        const percent = expectedSize ? Math.min(100, Math.floor(received * 100 / expectedSize)) : undefined;
+        const progress = percent === undefined ? `${Math.floor(received / 1048576)} MiB` : `${percent}%`;
+        if (progress !== shown) o.report(`Downloading game data · ${progress}`, percent);
         shown = progress;
         controller.enqueue(chunk);
       },
     }));
     blob = stream ? await new Response(stream).blob() : await response.blob();
   } catch (error) {
+    o.signal?.throwIfAborted();
     if (transfer.signal.aborted) throw new Error(STOPPED_OVER);
     if (error instanceof TypeError) throw new Error('The game data download was interrupted. Reload the invitation to try again.');
     throw error;
   } finally {
     clearTimeout(deadline);
   }
+  o.signal?.throwIfAborted();
   if (!blob.size || (expectedSize && blob.size !== expectedSize)) {
     throw new Error('The game disc download is incomplete. Reload the invitation to try again.');
   }

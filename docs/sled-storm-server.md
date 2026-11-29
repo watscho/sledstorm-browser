@@ -1,26 +1,47 @@
 # Sled Storm Server
 
-The internal macOS preview is a self-contained launcher for Apple Silicon
-with a declared minimum of **macOS 15**. It bundles Node.js, Chromium and
+The macOS app is a self-contained launcher for Apple Silicon with a
+minimum of **macOS 15**. It bundles Node.js, Chromium and
 `cloudflared`. Single Player runs in your browser. The Multiplayer server
 runs a dedicated room with four controller seats for browser players.
 
-Use a locally built or supplied internal `*-preview.zip`. The
-[release checklist](verification.md#release-checklist) tracks Developer ID,
-notarization and installation on a clean Mac. For Intel or Linux, see
-[device options](platforms.md).
+## Downloads
+
+The [1.4.0 release](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0)
+provides these Apple Silicon builds for macOS 15 or later.
+
+| File | Use it for |
+| --- | --- |
+| `Sled-Storm-Server-1.4.0-macos-arm64.dmg` | Open the disk image and drag the app into **Applications**. |
+| `Sled-Storm-Server-1.4.0-macos-arm64.zip` | Extract the ZIP and move **Sled Storm Server.app** into **Applications**. |
+| `Sled-Storm-Server-1.4.0-sea-macos-arm64.zip` | Extract the standalone executable and its `resources/` folder together for [terminal hosting](#run-sea-from-the-terminal). |
+
+Verify downloaded files by running `shasum -a 256 -c SHA256SUMS.txt` in the
+folder containing the three builds and the checksum file. Compare the hash
+of an individual download with its line in that file.
 
 ## First run
 
-1. Extract the ZIP and open **Sled Storm Server.app**.
-2. In **Settings**, choose the folder holding the
+1. Open `Sled-Storm-Server-1.4.0-macos-arm64.dmg` and drag **Sled Storm
+   Server** into **Applications**. Eject the disk image after copying.
+2. Open **Sled Storm Server** from **Applications** and choose the folder
+   holding the
    [PAL CUE and eleven BIN tracks](setup.md#add-the-game-files).
-3. Choose **Single Player** and click **Play** in your browser. The installed
-   app works offline from the first launch. You can also choose CUE/BIN
-   files or a ZIP when the game asks for them.
-4. For **Multiplayer**, choose a [disc policy](#disc-policy) in **Settings**.
-   The game opens in the default browser when the room is ready. Use **Join
+3. Select **Single Player** and click **Play** to open the game in your
+   browser. The app works offline from the first launch. You can also
+   choose CUE/BIN files or a ZIP when the game asks for them.
+4. For **Multiplayer**, choose a [disc policy](#disc-policy) and a **Race
+   view**, then click **Start Server**. The game opens in the default
+   browser when the room is ready. Use **Join
    Room** to open it again and **Copy Invite** when the public link is ready.
+
+The mode selector, game folder and controls stay in the same window.
+Multiplayer adds the disc policy, progression and race view. **Quit server**
+works in either mode. **Stop Server** stays visible while a room is running.
+
+If macOS blocks the first launch with an unidentified-developer alert, you
+can allow this copy in **System Settings → Privacy & Security → Open Anyway**
+after confirming you trust its source. [Apple's first-launch instructions](https://support.apple.com/en-us/102445)
 
 Closing the app window or pressing **⌘Q** stops the room, tunnel and local
 game service before the app exits. If players are connected or have a
@@ -51,10 +72,15 @@ disc folder, policy or room options while the room is stopped.
 
 When a player is connected or has a reserved controller, the panel asks
 for confirmation before interrupting the room. Room options include
-progression and separate cameras. With the verified PAL disc, racers
-can use their own camera and original HUD.
+progression and race view. With the verified PAL disc, the host chooses
+personal cameras or split screen for everyone before starting the server.
 
 ## Run SEA from the terminal
+
+Extract the standalone ZIP, keep `resources/` beside `SledStormServer`,
+and run `./SledStormServer panel` from that folder. For a terminal-only
+session, use `./SledStormServer serve`, then run the control commands
+below from a second terminal with the same executable.
 
 On Apple Silicon, [prepare the pinned emulator](setup.md#one-time-setup)
 and run these commands from the repository root. If you already built the
@@ -107,7 +133,9 @@ Other commands include `configure --game-folder <folder> --disc-policy
 `invitation` prints private links. The CLI asks for `--force` to stop,
 quit or start a new game while players occupy seats.
 
-Stop and quit before replacing the app. The app stores its data separately.
+Stop and quit before replacing the app. For the standalone build, replace
+the executable and its `resources/` folder together. Configuration, caches
+and browser saves live separately from both packages.
 
 | Location | Contents |
 | --- | --- |
@@ -119,7 +147,7 @@ Browser checkpoints belong to the browser and game address. Export a
 `.sledsave` to back up or move a compatible checkpoint. The local game URL
 `http://127.0.0.1:8000/` is also used by the Python workflow.
 
-To remove the preview, quit the server and move its app to the Trash.
+To remove the app, quit the server and move the app to the Trash.
 Remove the three state folders only if you want to discard settings,
 cache and logs. Manage browser saves separately.
 
@@ -130,11 +158,9 @@ On Apple Silicon, prepare the pinned emulator using the
 
 ```sh
 npm ci --prefix server
-npm run package:macos --prefix server
-npm run package:macos:zip --prefix server
+npm run package:macos:release --prefix server
 ```
 
-The app and ZIP are created under `dist/macos/`. The ZIP command checks
-a fresh extraction and prints its SHA-256. See the
-[release workflow](verification.md#build-and-sign-a-candidate) for signing,
-notarization and qualification.
+The app, DMG, both ZIPs and `SHA256SUMS.txt` are created under `dist/macos/`.
+To build the DMG alone, run `npm run package:macos:dmg --prefix server`.
+[Verification checklist](verification.md#release-checklist)

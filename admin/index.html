@@ -8,31 +8,25 @@
 <script type="module" src="/panel.js"></script>
 </head>
 <body>
-<main>
+<main id="launcher">
 <header>
 <h1 id="application">Sled Storm Server</h1>
 <p id="headline" role="status"></p>
 <p id="players-line" role="status" hidden>Players in room <strong id="players"></strong></p>
 <p id="sentence" role="status">Connecting to the server…</p>
 </header>
-<div id="mode-chooser" hidden>
-<p id="disc-summary" role="status"></p>
-<div class="buttons">
-<button type="button" id="solo">Single Player</button>
-<button type="button" id="multiplayer">Multiplayer</button>
-</div>
-</div>
-<div id="navigation" class="buttons" hidden>
-<button type="button" id="back" hidden>Back</button>
-<button type="button" id="show-settings">Settings</button>
-</div>
+<fieldset id="mode-chooser" class="mode-chooser" hidden>
+<legend class="visually-hidden">Game mode</legend>
+<label><input type="radio" name="game-mode" id="solo" value="solo" checked><span>Single Player</span></label>
+<label><input type="radio" name="game-mode" id="multiplayer" value="multiplayer"><span>Multiplayer</span></label>
+</fieldset>
 <section id="setup" hidden>
-<h2>Game</h2>
+<h2>Game files</h2>
 <p id="no-folder" hidden>No game folder is chosen.</p>
 <p id="folder" class="path" hidden></p>
 <p id="game" class="note" hidden></p>
 <button type="button" id="choose-folder">Choose game folder</button>
-<fieldset>
+<fieldset id="disc-policy">
 <legend>Disc policy</legend>
 <label><input type="radio" name="policy" id="policy-shared-allowed" value="shared-allowed"> Players may download the game files from this server</label>
 <label><input type="radio" name="policy" id="policy-local-only" value="local-only" aria-describedby="local-only-note"> Players use only their own game files</label>
@@ -40,7 +34,39 @@
 </fieldset>
 <p id="setup-unfinished" class="note" hidden>The server can be started once the game folder and the disc policy are chosen.</p>
 </section>
+<details id="settings" hidden>
+<summary id="settings-summary">Settings</summary>
+<section id="room-options" hidden>
+<h2>Room options</h2>
+<div class="room-options-grid">
+<fieldset>
+<legend>Progress</legend>
+<label><input type="radio" name="progress" id="progress-all" value="all"> All content unlocked</label>
+<label><input type="radio" name="progress" id="progress-original" value="original"> Original progression</label>
+</fieldset>
+<fieldset id="native-race-view" hidden>
+<legend>Race view</legend>
+<label><input type="radio" name="race-view" id="room-view-personal" value="personal"> Personal camera</label>
+<label><input type="radio" name="race-view" id="room-view-split" value="split"> Split screen</label>
+</fieldset>
+</div>
+<label id="room-camera-setting"><input type="checkbox" id="camera"> Separate cameras</label>
+<p id="room-options-note" class="note"></p>
+</section>
+<section id="room" hidden>
+<h2>Room</h2>
+<p id="invite-note" class="note" hidden></p>
+</section>
+<section id="options" hidden>
+<label><input type="checkbox" id="auto-start"> Start the room when Sled Storm Server opens</label>
+</section>
+<details id="details" hidden>
+<summary>Details</summary>
+<dl id="details-list"></dl>
+</details>
+</details>
 <div id="hosting" class="buttons" hidden>
+<button type="button" id="play" hidden>Play</button>
 <button type="button" id="start" hidden>Start Server</button>
 <button type="button" id="stop" hidden>Stop Server</button>
 <button type="button" id="quit" hidden>Quit server</button>
@@ -53,35 +79,11 @@
 <input type="text" id="invite-url" readonly>
 <button type="button" id="copy-invite">Copy invite link</button>
 </p>
-<details id="settings" hidden>
-<summary>Settings</summary>
-<section id="room-options" hidden>
-<h2>Room options</h2>
-<fieldset>
-<legend>Progress</legend>
-<label><input type="radio" name="progress" id="progress-all" value="all"> All content unlocked</label>
-<label><input type="radio" name="progress" id="progress-original" value="original"> Original progression</label>
-</fieldset>
-<label id="room-camera-setting"><input type="checkbox" id="camera"> Separate cameras</label>
-<p id="room-options-note" class="note"></p>
-</section>
-<section id="room" hidden>
-<h2>Room</h2>
-<button type="button" id="new-game" hidden>New game</button>
-<p id="invite-note" class="note" hidden></p>
-</section>
-<section id="options" hidden>
-<label><input type="checkbox" id="auto-start"> Start the room when Sled Storm Server opens</label>
-</section>
-<details id="details" hidden>
-<summary>Details</summary>
-<dl id="details-list"></dl>
-</details>
 <footer id="closing" class="buttons" hidden>
+<button type="button" id="new-game" hidden>New game</button>
 <button type="button" id="save-diagnostics">Save diagnostics</button>
 <a id="diagnostics-file" download hidden></a>
 </footer>
-</details>
 </main>
 </body>
 </html>

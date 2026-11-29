@@ -127,6 +127,7 @@ export interface RoomOptions {
   progress: 'all' | 'original';
   camera: boolean;
   nativeCamera?: boolean;
+  raceView?: 'split';
 }
 
 export interface RoomIdentityInput {

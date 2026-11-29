@@ -6,7 +6,7 @@ to host and a mix of desktop devices to play.
 
 | Device | Play in a browser | Host a room |
 | --- | --- | --- |
-| Apple Silicon Mac (M1 or later) | Use the invitation in a compatible desktop browser. | [macOS app preview](sled-storm-server.md#first-run) with a declared minimum of macOS 15, or [build and launch from source](setup.md). |
+| Apple Silicon Mac (M1 or later) | Use the invitation in a compatible desktop browser. | [macOS DMG, app ZIP or standalone SEA ZIP](sled-storm-server.md#downloads) on macOS 15 or later, or [build and launch from source](setup.md). |
 | Intel Mac | Use the invitation in a compatible desktop browser. | [Try the Python source workflow](setup.md). Intel hosting qualification is open. |
 | Linux desktop | Use the invitation in a compatible desktop browser. | [Try the Python source workflow](setup.md). Linux hosting qualification is open. |
 | Windows desktop | Use the invitation in a compatible desktop browser. | Join a room hosted elsewhere. Native Windows hosting and WSL remain outside the verified setup. |
@@ -28,9 +28,10 @@ to host and a mix of desktop devices to play.
 
 ## Choose a host workflow
 
-The **app preview** bundles the server, emulator browser and tunnel tool.
-Its window shows the live player count and controls for starting, stopping
-and joining the room. The operator can leave every seat to browser players.
+The **macOS app** bundles the server, emulator browser and tunnel tool.
+Its window combines the mode selector, game folder, room settings, live
+player count and controls for starting, stopping and joining the room. The
+operator can leave every seat to browser players.
 Both disc policies support the dedicated room. Quitting the app stops the
 room and asks for confirmation if players are connected or reserved.
 
@@ -38,6 +39,6 @@ The **Python launcher** gives you a source checkout and control over the
 emulator build. It uses a terminal and separately installed tools. Its
 local-file mode uses the creator's browser to run the room, so keep that tab
 open. Use the source workflow for local development or to try a host
-architecture outside the packaged preview.
+architecture outside the packaged app.
 
 [Join and race](multiplayer.md) · [Exact test coverage](verification.md)

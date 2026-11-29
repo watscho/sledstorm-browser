@@ -3,6 +3,19 @@
 All notable changes to this browser wrapper are recorded here. Versions use
 semantic versioning for the browser wrapper.
 
+## 1.4.0 - 2026-11-29
+
+- The macOS launcher puts Single Player, Multiplayer, the game folder and
+  the relevant settings on one screen. Start, stop, join, copy the invite
+  and quit from that screen.
+- The host chooses Personal camera or Split screen before starting a PAL
+  room. The same view applies to everyone in the room.
+- Guest downloads show progress in the Join Room area. Cancel stops the
+  download and opens Game files so the player can switch sources. Verified
+  chunks already stored by the browser can be used on a later attempt.
+- Apple Silicon downloads include a drag-to-Applications DMG, an app ZIP
+  and a standalone SEA ZIP. `SHA256SUMS.txt` covers all three files.
+
 ## 1.3.1 - 2026-11-23
 
 - Quality 2× clears its frame timing when a tab changes visibility. Returning

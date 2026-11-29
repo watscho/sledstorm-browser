@@ -22,7 +22,7 @@ private struct ServerQuit: Decodable {
 @MainActor
 final class ServerWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, WKDownloadDelegate {
     private static let helperURL = Bundle.main.bundleURL.appending(path: "Contents/Helpers/SledStormServer")
-    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 280),
+    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 680),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                   backing: .buffered, defer: false)
     private var panelPort: Int?
@@ -58,7 +58,7 @@ final class ServerWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WKN
 
         window.title = title
         window.titleVisibility = .hidden
-        window.contentMinSize = NSSize(width: 320, height: 260)
+        window.contentMinSize = NSSize(width: 360, height: 420)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()

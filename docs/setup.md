@@ -1,7 +1,7 @@
 # Python source setup
 
 Use this workflow to build and host from a checkout. For the packaged
-Apple Silicon preview, use the [app guide](sled-storm-server.md).
+Apple Silicon app, use the [app guide](sled-storm-server.md).
 [Device compatibility](platforms.md) describes the tested paths.
 
 ## Requirements
@@ -80,11 +80,11 @@ room. Keep that tab open during play.
 ## Upgrade an existing installation
 
 Stop the launcher and update the checkout you intend to run. Version
-1.3.1 changes the native emulator. Rebuild it and refresh the archive
-with `python3 tools/build-emulator.py` and
-`python3 tools/prepare-emulator.py --native`. Run bootstrap first if
-the pinned dependencies are missing.
-Regenerate the optional hardware renderer if you use it.
+1.4.0 uses the same native emulator as 1.3.1. If your checkout predates
+1.3.1, or the prepared runtime is missing, run `python3 tools/build-emulator.py`
+and `python3 tools/prepare-emulator.py --native`. Run bootstrap first if the
+pinned dependencies are missing. Regenerate the optional hardware renderer
+if you use it and rebuilt the runtime.
 
 Restart hosting, reload the browser pages and share the new invitation.
 Checkpoints at the same browser address migrate in place. Export a
@@ -96,7 +96,7 @@ Checkpoints at the same browser address migrate in place. Export a
   keep one complete disc set in the game folder.
 - **Chrome cannot be found.** Set `SLED_CHROME_BIN` to the executable path,
   or choose browser-hosted mode. Check `CLOUDFLARED_BIN` for tunnel lookup.
-- **Port already in use.** Stop the other launcher or preview before
+- **Port already in use.** Stop the other launcher or server before
   restarting. By default the runtime uses 8000, legacy relay 8004, gateway
   8005 and RetroArch relay 8006 in the internet helper.
 - **Tunnel cannot connect.** Check the host's internet connection and

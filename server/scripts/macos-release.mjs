@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative } from 'node:path';
+import { access, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { basename, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { applicationName, distRoot, executableName, readJson, repoRoot, run, serverRoot, sha256File } from './lib.mjs';
@@ -204,6 +204,64 @@ async function checkedZip(app, staging, destination, options = {}) {
   console.log(`RELEASE-01 passed: ${noticeCount} notices, ${unpacked.links} relative symlinks, macOS ${manifest.macosMinimum}.`);
   if (signed) console.log(`Verified ${signed.targets} hardened signatures, with JIT enabled for ${signed.jitTargets}.`);
   console.log(`${relative(repoRoot, destination)}\nSHA-256 ${hash}`);
+  return hash;
+}
+
+async function checkedDmg(app, staging, destination) {
+  const original = await inventory(app);
+  const source = join(staging, 'image-source');
+  const mount = join(staging, 'image-volume');
+  const image = join(staging, 'candidate.dmg');
+  await mkdir(source);
+  await mkdir(mount);
+  await run('/usr/bin/ditto', [app, join(source, appName)]);
+  await symlink('/Applications', join(source, 'Applications'));
+  await run('/usr/bin/hdiutil', ['create', '-fs', 'HFS+', '-format', 'UDZO', '-srcfolder', source,
+    '-volname', applicationName, image]);
+
+  await run('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, image]);
+  try {
+    requireNames(await readdir(mount), [appName, 'Applications'], 'DMG root');
+    requireMatch(await readlink(join(mount, 'Applications')), '/Applications', 'DMG Applications link');
+    const restored = join(mount, appName);
+    requireMatch((await lstat(restored)).isDirectory(), true, 'DMG application directory');
+    const { manifest, noticeCount } = await checkResources(restored);
+    const restoredInventory = await inventory(restored);
+    requireNames(restoredInventory.listing, original.listing, 'DMG round-trip inventory');
+    console.log(`RELEASE-01 passed: ${noticeCount} notices, ${restoredInventory.links} relative symlinks, macOS ${manifest.macosMinimum}.`);
+  } finally {
+    await run('/usr/bin/hdiutil', ['detach', mount]);
+  }
+  const hash = await sha256File(image);
+  await rename(image, destination);
+  console.log(`${relative(repoRoot, destination)}\nSHA-256 ${hash}`);
+  return hash;
+}
+
+async function checkedSeaZip(app, staging, destination) {
+  const source = join(staging, 'sea-source');
+  const restored = join(staging, 'sea-extracted');
+  const zip = join(staging, 'sea.zip');
+  await mkdir(source);
+  await mkdir(restored);
+  await run('/usr/bin/ditto', [join(app, 'Contents', 'Helpers', executableName), join(source, executableName)]);
+  await run('/usr/bin/ditto', [join(app, 'Contents', 'Resources'), join(source, 'resources')]);
+  await rm(join(source, 'resources', applicationIcon));
+  const original = await inventory(source);
+  await run('/usr/bin/ditto', ['-c', '-k', source, zip]);
+  await run('/usr/bin/ditto', ['-x', '-k', zip, restored]);
+  requireNames(await readdir(restored), [executableName, 'resources'], 'standalone ZIP root');
+  requireNames((await inventory(restored)).listing, original.listing, 'standalone ZIP round-trip inventory');
+  const executable = join(restored, executableName);
+  await run('/usr/bin/codesign', ['--verify', '--strict', executable]);
+  const result = JSON.parse(await run(executable, ['self-test'], { env: { ...process.env, SLED_SERVER_HOME: join(staging, 'sea-self-test') } }));
+  const manifest = await readJson(join(restored, 'resources', 'runtime-manifest.json'));
+  requireMatch(result.version, manifest.app.version, 'standalone server version');
+  requireMatch(result.ok, true, 'standalone server self-test');
+  const hash = await sha256File(zip);
+  await rename(zip, destination);
+  console.log(`Standalone SEA self-test passed.\n${relative(repoRoot, destination)}\nSHA-256 ${hash}`);
+  return hash;
 }
 
 async function notarizeApp(app, staging, profile) {
@@ -230,9 +288,9 @@ async function notarizeApp(app, staging, profile) {
   await run('/usr/bin/xcrun', ['stapler', 'staple', app]);
 }
 
-async function buildZip(mode) {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Build macOS ZIPs on Apple Silicon.');
-  const signing = mode === 'preview' ? undefined : mode === 'rehearsal' ? mode : 'developer-id';
+async function buildRelease(mode) {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Build macOS releases on Apple Silicon.');
+  const signing = mode === 'rehearsal' ? mode : mode === 'signed' || mode === 'notarized' ? 'developer-id' : undefined;
   const stapled = mode === 'notarized';
   const identity = signing && !stapled ? await signingIdentity(signing) : null;
   const profile = process.env.SLED_MACOS_NOTARY_PROFILE?.trim();
@@ -246,7 +304,20 @@ async function buildZip(mode) {
     if (!signing) {
       const { application } = await packageMacos({ candidate: true });
       await checkResources(application);
-      await checkedZip(application, staging, `${base}-preview.zip`);
+      if (mode === 'all') {
+        const image = `${base}.dmg`;
+        const zip = `${base}.zip`;
+        const sea = join(directory, `Sled-Storm-Server-${version}-sea-macos-arm64.zip`);
+        const artifacts = [
+          [image, await checkedDmg(application, staging, image)],
+          [zip, await checkedZip(application, staging, zip)],
+          [sea, await checkedSeaZip(application, staging, sea)],
+        ];
+        const checksums = join(staging, 'SHA256SUMS.txt');
+        await writeFile(checksums, artifacts.map(([path, hash]) => `${hash}  ${basename(path)}\n`).join(''));
+        await rename(checksums, join(directory, 'SHA256SUMS.txt'));
+      } else if (mode === 'dmg') await checkedDmg(application, staging, `${base}.dmg`);
+      else await checkedZip(application, staging, `${base}-preview.zip`);
       return;
     }
     const input = stapled ? 'signed' : 'preview';
@@ -270,7 +341,8 @@ async function buildZip(mode) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [flag, ...extra] = process.argv.slice(2);
-  const mode = new Map([[undefined, 'preview'], ['--rehearse', 'rehearsal'], ['--sign', 'signed'], ['--notarize', 'notarized']]).get(flag);
-  if (!mode || extra.length) throw new Error('Usage: npm run package:macos:zip --prefix server -- [--rehearse | --sign | --notarize]');
-  await buildZip(mode);
+  const mode = new Map([[undefined, 'preview'], ['--all', 'all'], ['--dmg', 'dmg'], ['--rehearse', 'rehearsal'],
+    ['--sign', 'signed'], ['--notarize', 'notarized']]).get(flag);
+  if (!mode || extra.length) throw new Error('Usage: node scripts/macos-release.mjs [--all | --dmg | --rehearse | --sign | --notarize]');
+  await buildRelease(mode);
 }
