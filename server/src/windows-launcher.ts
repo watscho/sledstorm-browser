@@ -1,5 +1,7 @@
-// The only controller is the parent WinForms process. One line in, one line out.
+// The only controller is the parent WinForms or GTK process. One line in, one line out.
 // Never send an invitation in a status update or open an administration port.
+import { connectionStatus } from '../../admin/view.js';
+import { guard } from './owned-process.ts';
 import { randomBytes } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -14,7 +16,7 @@ export function createWindowsHost(paths: Paths, browser: string, ports: { gamePo
   // Edge's argument list must never contain a reusable room token. Each
   // navigation gets one short-lived redirect on the existing game origin.
   const pending = new Map<string, string>();
-  const host = createHostService({ ...ports, paths, log: createLog(paths, false), launcher: true, tunnels: null, worker: { browser },
+  const host = createHostService({ ...ports, paths, log: createLog(paths, false), launcher: true, backgroundTunnel: true, worker: { browser },
     consumeLaunch(path) {
       const link = pending.get(path);
       pending.delete(path);
@@ -46,6 +48,7 @@ interface Command {
 export async function request(host: ReturnType<typeof createWindowsHost>, paths: Paths, input: Command) {
   const before = host.status();
   let url: string | undefined;
+  let invitation: string | undefined;
   let confirm = false;
   switch (input.command) {
     case 'status': break;
@@ -66,6 +69,18 @@ export async function request(host: ReturnType<typeof createWindowsHost>, paths:
       if (before.room !== 'off') throw new Error('Stop the current room first.');
       await host.start();
       break;
+    case 'retry':
+      if (before.tunnel !== 'failed' || before.problem?.component !== 'tunnel' || before.problem.retryable === false)
+        throw new Error('The tunnel cannot be retried right now.');
+      await host.start();
+      break;
+    case 'invite': {
+      const link = host.invitation();
+      if (!link || before.tunnel !== 'online' || !['open', 'restoring'].includes(before.room))
+        throw new Error('The invitation is unavailable. Check the room status.');
+      invitation = link;
+      break;
+    }
     case 'join': {
       const link = host.localInvitation();
       if (!link || (before.room !== 'open' && before.room !== 'restoring')) throw new Error('The local room is not open.');
@@ -81,8 +96,10 @@ export async function request(host: ReturnType<typeof createWindowsHost>, paths:
     default: throw new Error('Unknown launcher request.');
   }
   const { config, problem } = await readConfig(paths);
-  const { room, players, problem: issue } = host.status();
-  return { room, connected: players?.connected ?? 0, reserved: players?.reserved ?? 0, confirm,
+  const status = host.status();
+  const { room, players, problem: issue } = status;
+  const connection = connectionStatus(status, host.invitation());
+  return { room, connection, invitation, connected: players?.connected ?? 0, reserved: players?.reserved ?? 0, confirm,
     folder: config.gameFolder, ...config.roomOptions, problem: problem ?? issue?.message ?? null, url };
 }
 
@@ -110,4 +127,7 @@ async function serve() {
   }
 }
 
-if (import.meta.main) await serve();
+if (import.meta.main) {
+  if (process.argv[2] === 'internal' && process.argv[3] === 'guard') process.exitCode = await guard(process.argv[4]);
+  else await serve();
+}

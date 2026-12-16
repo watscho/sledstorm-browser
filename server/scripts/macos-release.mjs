@@ -152,11 +152,7 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   const manifest = await readJson(join(resources, 'runtime-manifest.json'));
   const lock = await readJson(join(serverRoot, 'toolchain.lock.json'));
   const licenseLock = await readJson(join(repoRoot, 'packaging', 'macos', 'notices.lock.json'));
-  const local = desktopMode();
-  if (local) {
-    checkDesktopResources(manifest);
-    delete licenseLock.texts['cloudflared-LICENSE.txt'];
-  }
+  if (desktopMode()) checkDesktopResources(manifest);
   const emulator = join(resources, 'emulator');
   const emulatorLock = await readJson(join(repoRoot, 'emulator.lock.json'));
   const { node, chromium, cloudflared } = lock;
@@ -177,7 +173,7 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   }
   requireNames(contentNames, expectedContents, 'application contents');
   requireNames(await readdir(resources),
-    [applicationIcon, 'admin', ...(local ? [] : ['bin']), 'chromium', 'emulator', 'licenses', 'runtime-manifest.json', 'web'], 'resource roots');
+    [applicationIcon, 'admin', 'bin', 'chromium', 'emulator', 'licenses', 'runtime-manifest.json', 'web'], 'resource roots');
   requireNames(await readdir(join(resources, 'chromium')), ['Chromium.app'], 'Chromium resource root');
   await checkFiles(join(contents, 'MacOS'), [executableName]);
   await checkFiles(join(contents, 'Helpers'), [executableName]);
@@ -185,7 +181,7 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   await checkFiles(join(resources, 'admin'), PANEL_FILES);
   await checkFiles(join(resources, 'web'), RELEASE_WEB_FILES);
   requireMatch(await sha256File(join(resources, 'web', HARDWARE_RENDERER_FILE)), manifest.emulator.webgl2, 'WebGL2 renderer digest');
-  if (!local) await checkFiles(join(resources, 'bin'), ['cloudflared']);
+  await checkFiles(join(resources, 'bin'), ['cloudflared']);
   await checkFiles(emulator, ['emulator.lock.json', 'native-build.json', 'network-core.data',
     ...Object.keys(emulatorLock.files).map(name => `emulatorjs/${name}`)]);
   await checkFiles(join(resources, 'licenses'), requiredNotices);
@@ -206,11 +202,9 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   requireMatch(manifest.node.version, node.version, 'Node.js version');
   requireMatch(manifest.node.archiveSha256, node.archives[platform].sha256, 'Node.js input archive digest');
   requireMatch(digest.test(manifest.node.binarySha256), true, 'Node.js input binary digest format');
-  if (!local) {
-    requireMatch(manifest.cloudflared.version, cloudflared.version, 'cloudflared version');
-    requireMatch(manifest.cloudflared.archiveSha256, cloudflared.archives[platform].sha256, 'cloudflared input archive digest');
-    requireMatch(manifest.cloudflared.binarySha256, cloudflared.archives[platform].binarySha256, 'cloudflared input binary digest');
-  }
+  requireMatch(manifest.cloudflared.version, cloudflared.version, 'cloudflared version');
+  requireMatch(manifest.cloudflared.archiveSha256, cloudflared.archives[platform].sha256, 'cloudflared input archive digest');
+  requireMatch(manifest.cloudflared.binarySha256, cloudflared.archives[platform].binarySha256, 'cloudflared input binary digest');
   requireMatch(manifest.chromium.version, chromium.version, 'Chromium version');
   requireMatch(manifest.chromium.position, browser.position, 'Chromium snapshot position');
   requireMatch(manifest.chromium.commit, browser.commit, 'Chromium source revision');
@@ -223,10 +217,10 @@ async function checkResources(app, { signing, stapled = false } = {}) {
     chromiumLauncher: browser.executableSha256,
     chromiumFramework: browser.frameworkSha256,
   };
-  for (const [name, hash] of Object.entries(await packagedCodeHashes(app, browser, !local))) {
+  for (const [name, hash] of Object.entries(await packagedCodeHashes(app, browser))) {
     requireMatch(hash, expectedCode[name], `shipped ${name} digest`);
   }
-  await Promise.all([executable, join(contents, 'Helpers', executableName), ...(local ? [] : [tunnel]), join(chromiumApp, browser.executable)]
+  await Promise.all([executable, join(contents, 'Helpers', executableName), tunnel, join(chromiumApp, browser.executable)]
     .map(path => access(path, constants.X_OK)));
 
   requireMatch(await sha256File(join(emulator, 'emulator.lock.json')), await sha256File(join(repoRoot, 'emulator.lock.json')), 'emulator source lock');
@@ -237,7 +231,7 @@ async function checkResources(app, { signing, stapled = false } = {}) {
     requireMatch(await sha256File(join(emulator, 'emulatorjs', name)), hash, `EmulatorJS ${name} digest`);
   }
   const native = await readJson(join(emulator, 'native-build.json'));
-  if (local) {
+  if (desktopMode()) {
     const { checkPrebuilt } = await import('../../packaging/windows/payload.mjs');
     await checkPrebuilt(native);
   } else await checkNativePatches(native);

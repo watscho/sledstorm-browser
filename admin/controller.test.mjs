@@ -6,7 +6,7 @@ const FOLDER = '/Users/owner/Games/Sled Storm';
 const LOCAL = 'http://127.0.0.1:8000/#room';
 const PUBLIC = `https://synthetic-test.trycloudflare.com/access/${'a'.repeat(48)}#room`;
 const NEXT = `https://synthetic-next.trycloudflare.com/access/${'b'.repeat(48)}#room`;
-const NO_ADDRESS = 'The public address is not available. The game still works on this computer.';
+const NO_ADDRESS = 'Cloudflare did not register a tunnel before the timeout.';
 const NOT_CONNECTED = 'This page is not connected to the server. Open Sled Storm Server again.';
 const NOT_RUNNING = 'This page cannot reach the server. Open Sled Storm Server to start it or to reach it again.';
 const UNREADABLE = 'The server gave an answer that this page cannot read.';
@@ -155,7 +155,7 @@ test('the page reads the status, the configuration and the invitation, and reads
   await p.later();
   assert.deepEqual(p.taken(), READING_A_ROOM);
   assert.equal(p.views.length, 2, 'one view for one reading');
-  assert.equal(p.view.headline, 'Online');
+  assert.equal(p.view.headline, 'Online multiplayer ready');
   assert.equal(p.view.setup.folder, FOLDER);
   assert.deepEqual(p.view.invite, { url: PUBLIC, note: null });
   assert.equal(p.view.openGame, LOCAL);
@@ -379,7 +379,7 @@ test('a stop with players asks first and then stops with force', bounded, async 
   // The counts are those of the refusal, which is newer than what the page last read.
   assert.equal(p.view.sentence, question);
   assert.deepEqual(p.view.stop, { shown: true, enabled: true, label: 'Stop anyway' });
-  assert.equal(p.view.headline, 'Online');
+  assert.equal(p.view.headline, 'Online multiplayer ready');
   await p.later();
   assert.equal(p.view.sentence, question, 'the question stays while the players do');
   assert.equal(p.view.stop.label, 'Stop anyway');
@@ -678,7 +678,7 @@ test('a server that forgets the session disconnects the page and lets go of the 
 test('a server that cannot be reached is said to be out of reach, and the page finds it again when it answers', bounded, async () => {
   const p = page(hosting());
   await p.open();
-  assert.equal(p.view.headline, 'Online');
+  assert.equal(p.view.headline, 'Online multiplayer ready');
 
   p.answers['GET /api/status'] = DOWN;
   await p.later();
@@ -698,7 +698,7 @@ test('a server that cannot be reached is said to be out of reach, and the page f
 
   p.answers['GET /api/status'] = ok(room('online'));
   await p.later();
-  assert.equal(p.view.headline, 'Online');
+  assert.equal(p.view.headline, 'Online multiplayer ready');
   assert.deepEqual(p.view.invite, { url: PUBLIC, note: null });
 
   // A server that goes away in the middle of a reading leaves nothing of that reading.
@@ -707,7 +707,7 @@ test('a server that cannot be reached is said to be out of reach, and the page f
   assert.equal(p.view.sentence, NOT_RUNNING);
   p.answers['GET /api/invitation'] = ok({ url: PUBLIC, localUrl: LOCAL });
   await p.later();
-  assert.equal(p.view.headline, 'Online');
+  assert.equal(p.view.headline, 'Online multiplayer ready');
 
   // A button's request that gets no answer: the reading after it says how the server is.
   p.answers['POST /api/room/stop'] = DOWN;
@@ -719,7 +719,7 @@ test('a server that cannot be reached is said to be out of reach, and the page f
   // And when the server is there after all, the page says that the request was not answered.
   p.answers['GET /api/status'] = ok(room('online'));
   await p.later();
-  assert.equal(p.view.headline, 'Online');
+  assert.equal(p.view.headline, 'Online multiplayer ready');
   assert.equal(p.view.sentence, 'The server did not answer. Try again.');
   assert.deepEqual(p.view.stop, { shown: true, enabled: true, label: 'Stop Server' });
 });
@@ -754,7 +754,7 @@ test('the invitation that is shown is the one of the latest reading', bounded, a
   p.answers['GET /api/status'] = ok(room('degraded', { tunnel: 'retrying', problem: { component: 'tunnel', message: NO_ADDRESS } }));
   p.answers['GET /api/invitation'] = ok({ url: null, localUrl: LOCAL });
   await p.later();
-  assert.deepEqual(p.view.invite, { url: null, note: 'The public address is not available yet.' });
+  assert.deepEqual(p.view.invite, { url: null, note: 'Retrying automatically. Share the new invite link when the connection returns.' });
   assert.equal(p.view.openGame, LOCAL);
   assert.equal(await p.panel.copyInvite(), false);
   assert.deepEqual(p.copied, [], 'the old link is not copied');
@@ -794,7 +794,7 @@ test('the link is copied, or the page says how to copy it', bounded, async () =>
   assert.equal(await local.panel.copyInvite(), false);
   assert.deepEqual(local.copied, []);
   assert.equal(local.views.length, shown);
-  assert.equal(local.view.sentence, NO_ADDRESS);
+  assert.equal(local.view.sentence, null);
 });
 
 test('an answer that is not what the page expects does not stop the reading', bounded, async () => {
@@ -824,7 +824,7 @@ test('an answer that is not what the page expects does not stop the reading', bo
     p.answers['GET /api/config'] = answer;
     p.answers['GET /api/invitation'] = answer;
     await p.later();
-    assert.equal(p.view.headline, 'Online', JSON.stringify(answer));
+    assert.equal(p.view.headline, 'Waiting for invite link…', JSON.stringify(answer));
     assert.deepEqual(p.view.setup, { unfinished: true, folder: null, policy: null, locked: true });
     assert.deepEqual(p.view.invite, { url: null, note: null });
     assert.equal(p.view.openGame, null);
@@ -850,8 +850,8 @@ test("a sentence of the page's own gives way once the status says something new"
   // The public address fails: that is what the page has to say now.
   p.answers['GET /api/status'] = ok(room('degraded', { tunnel: 'retrying', problem: { component: 'tunnel', message: NO_ADDRESS } }));
   await p.later();
-  assert.equal(p.view.headline, 'Running, with a problem');
-  assert.equal(p.view.sentence, NO_ADDRESS);
+  assert.equal(p.view.headline, 'Reconnecting to Cloudflare…');
+  assert.equal(p.view.sentence, null);
 
   // A refusal is not lost to the reading that follows its own request, whatever that reading finds.
   p.answers['POST /api/host/start'] = () => {
@@ -859,7 +859,7 @@ test("a sentence of the page's own gives way once the status says something new"
     return refused(409, 'The server is quitting.');
   };
   await p.panel.start();
-  assert.equal(p.view.headline, 'Online');
+  assert.equal(p.view.headline, 'Online multiplayer ready');
   assert.equal(p.view.sentence, 'The server is quitting.');
   await p.later();
   assert.equal(p.view.sentence, 'The server is quitting.');

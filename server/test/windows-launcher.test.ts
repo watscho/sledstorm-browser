@@ -48,7 +48,7 @@ test('Windows validates the disc before saving and never opts into sharing', asy
     { version: 1, gameFolder: folder, autoStart: false, discPolicy: 'local-only', roomOptions: options });
 });
 
-test('Windows uses the existing local room, with both tunnels off', { skip: process.platform === 'win32' }, async t => {
+test('Windows uses the existing local room, when the tunnel program is missing', { skip: process.platform === 'win32' }, async t => {
   const paths = await scratchPaths(t, 'room');
   const gamePort = await port();
   const netplayPort = await port();
@@ -61,7 +61,10 @@ test('Windows uses the existing local room, with both tunnels off', { skip: proc
   const started = await request(host, paths, { command: 'start' });
   assert.equal(started.room, 'open');
   assert.equal(started.url, undefined);
-  assert.equal(host.status().tunnel, 'off');
+  assert.equal(host.status().tunnel, 'failed');
+  assert.equal(started.connection?.tone, 'local');
+  await assert.rejects(request(host, paths, { command: 'retry' }));
+  await assert.rejects(request(host, paths, { command: 'invite' }));
   assert.equal(host.status().mirror, 'off');
   assert.equal(host.invitation(), null);
   await assert.rejects(request(host, paths, configure));
@@ -136,3 +139,27 @@ for (const shutdown of ['quit', 'parent exit']) {
     assert.deepEqual(await done, [0, null]);
   });
 }
+
+test('desktop status never includes the invitation and retry preserves the open game', async t => {
+  const paths = await scratchPaths(t, 'online');
+  const service = createWindowsHost(paths, join(paths.root, 'absent'));
+  t.after(() => service.close());
+  let tries = 0;
+  const link = 'https://test.trycloudflare.com/access/secret#room';
+  const host = { ...service, invitation: () => tries ? link : null,
+    status: () => ({ ...service.status(), room: 'open' as const, ...(tries
+      ? { state: 'online' as const, tunnel: 'online' as const }
+      : { state: 'degraded' as const, tunnel: 'failed' as const, problem: { component: 'tunnel' as const, message: 'Timeout' } }) }),
+    start: async () => { tries++; return service.status(); },
+    stop: async () => { throw Error('Must not stop'); } };
+  const failed = await request(host, paths, { command: 'status' });
+  assert.equal(failed.connection?.retry, true);
+  assert.equal(failed.problem, 'Timeout');
+  await request(host, paths, { command: 'retry' });
+  const ready = await request(host, paths, { command: 'status' });
+  assert.equal(ready.connection?.tone, 'ready');
+  assert.ok(!JSON.stringify(ready).includes('secret'));
+  assert.equal((await request(host, paths, { command: 'invite' })).invitation, link);
+  await assert.rejects(request(host, paths, { command: 'retry' }));
+  assert.equal(tries, 1);
+});

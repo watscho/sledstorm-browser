@@ -60,10 +60,6 @@
 <section id="options" hidden>
 <label><input type="checkbox" id="auto-start"> Start the room when Sled Storm Server opens</label>
 </section>
-<details id="details" hidden>
-<summary>Details</summary>
-<dl id="details-list"></dl>
-</details>
 </details>
 <div id="hosting" class="buttons" hidden>
 <button type="button" id="play" hidden>Play</button>
@@ -73,7 +69,11 @@
 <a id="open-game" class="button" target="_blank" rel="noopener noreferrer" aria-disabled="true" hidden>Join Room</a>
 <button type="button" id="copy-room-invite" hidden>Copy Invite</button>
 </div>
-<p id="public-status" class="note" role="status" hidden></p>
+<p id="public-status" role="status" hidden></p>
+<details id="details" hidden>
+<summary>Details</summary>
+<dl id="details-list"></dl>
+</details>
 <p id="invite" class="invite" hidden>
 <label for="invite-url">Invite link</label>
 <input type="text" id="invite-url" readonly>

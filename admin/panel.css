@@ -97,3 +97,17 @@ dd { margin: 0; }
 
 /* The rules above give an element a display of its own, which would show a hidden one. */
 [hidden] { display: none !important; }
+
+#launcher .ready { --status: light-dark(#146c38, #78df99); }
+#launcher .pending { --status: light-dark(#805e00, #ffdb68); }
+#launcher .local { --status: light-dark(#924600, #ffb264); }
+#launcher .failed { --status: light-dark(#aa2828, #ff8989); }
+#launcher #headline:is(.ready, .pending, .local, .failed) { color: var(--status); }
+#public-status {
+  border-inline-start: 3px solid var(--status);
+  background: color-mix(in srgb, var(--status) 9%, Canvas);
+  color: CanvasText;
+  padding: 0.6rem 0.8rem;
+  line-height: 1.4;
+  border-radius: 0.25rem;
+}

@@ -46,6 +46,8 @@ function render(view, mode, manualInvite) {
   const solo = mode === 'solo';
   const multiplayer = mode === 'multiplayer';
   set(element('application'), 'textContent', view.application);
+  const connection = solo ? null : view.connection;
+  set(element('headline'), 'className', connection?.tone ?? '');
   set(element('headline'), 'textContent', view.headline);
   show(element('headline'), !solo || view.hosting || view.setup === null);
   write(element('sentence'), view.sentence);
@@ -80,7 +82,10 @@ function render(view, mode, manualInvite) {
   write(element('room-options-note'), options?.note ?? null);
 
   button(element('play'), solo && setup ? { enabled: view.diagnostics?.enabled === true } : null);
-  button(element('start'), !native || (multiplayer && (!view.hosting || view.start?.enabled)) ? view.start : null);
+  const start = !native || (multiplayer && (!view.hosting || view.start?.enabled));
+  const canStart = !connection || connection.retry;
+  button(element('start'), start && canStart && view.start
+    ? { ...view.start, label: connection?.retry ? 'Retry Connection' : 'Start Server' } : null);
   button(element('stop'), !native || view.hosting ? view.stop : null);
   button(element('new-game'), solo ? null : view.newGame);
   show(element('hosting'), view.start !== null);
@@ -90,7 +95,8 @@ function render(view, mode, manualInvite) {
   write(element('players'), view.players);
   show(element('players-line'), view.players !== null && (!native || (multiplayer && view.hosting)));
   show(element('copy-room-invite'), multiplayer && url !== null);
-  write(element('public-status'), multiplayer ? note : null);
+  set(element('public-status'), 'className', connection?.tone ?? '');
+  write(element('public-status'), multiplayer ? connection?.note ?? null : null);
   write(element('invite-note'), native ? null : note);
   // A link that is not offered is not kept either.
   set(element('invite-url'), 'value', url ?? '');
@@ -115,7 +121,7 @@ function render(view, mode, manualInvite) {
       return [term, description];
     }));
   }
-  show(element('details'), !native && view.details.length > 0);
+  show(element('details'), view.details.length > 0 && (!native || (multiplayer && ['failed', 'local', 'pending'].includes(connection?.tone))));
 
   button(element('save-diagnostics'), view.diagnostics);
   button(element('quit'), view.quit);

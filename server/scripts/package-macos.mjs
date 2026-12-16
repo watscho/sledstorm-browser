@@ -14,7 +14,7 @@ export async function packageMacos({ candidate = false } = {}) {
   if (process.platform !== 'darwin') throw new Error('The macOS application bundle is assembled on macOS.');
   const sea = await buildSea({ candidate });
   if (desktopMode()) checkDesktopResources(sea.manifest);
-  if (candidate && (!sea.manifest.chromium || (!desktopMode() && !sea.manifest.cloudflared) || !sea.manifest.emulator)) {
+  if (candidate && (!sea.manifest.chromium || !sea.manifest.cloudflared || !sea.manifest.emulator)) {
     throw new Error('Missing required candidate runtime resources.');
   }
 

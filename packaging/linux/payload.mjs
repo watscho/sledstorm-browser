@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { readJson, repoRoot, sha256File } from '../../server/scripts/lib.mjs';
 import { HARDWARE_RENDERER_FILE } from '../../server/scripts/stage-resources.mjs';
 import { assetPaths } from '../windows/private-inputs.mjs';
-import { checkPrebuilt, files, verifyDigest, wsFiles } from '../windows/payload.mjs';
+import { checkPrebuilt, files, stageTunnel, verifyDigest, wsFiles } from '../windows/payload.mjs';
 
 export function linuxPage(html) {
   if (!html.includes('<html lang="en">')) throw new Error('Unexpected game page');
@@ -37,6 +37,7 @@ async function stage(work) {
     throw new Error('Linux x64 Actions required');
   const root = join(work, 'payload');
   await mkdir(root);
+  await stageTunnel(root, process.platform);
   async function copy(source, name, hash) {
     if (!(await lstat(source)).isFile()) throw new Error('Expected regular file ' + name);
     const target = join(root, name);

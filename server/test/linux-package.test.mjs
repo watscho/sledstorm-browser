@@ -32,12 +32,12 @@ test('pinned Linux assets have separate bounded destinations', async () => {
   }
 });
 
-test('Linux metadata selects packaged mode, suppresses public links and uses the existing 256px icon', async () => {
+test('Linux metadata selects packaged mode, supports public links and uses the existing 256px icon', async () => {
   assert.match(linuxPage(await read('web/index.html')), /data-launcher="linux"/);
   assert.throws(() => linuxPage('<html>'));
   const client = await read('web/app.js');
   assert.match(client, /const packaged = .*'linux'/);
-  assert.match(client, /'#copy-invite'\)\.hidden = .*'linux'/);
+  assert.doesNotMatch(client, /'#copy-invite'\)\.hidden = .*'linux'/);
   const png = iconPNG(await readFile(new URL('../../packaging/macos/AppIcon.icns', import.meta.url)));
   assert.equal(png.readUInt32BE(16), 256);
   assert.throws(() => iconPNG(Buffer.alloc(10)));

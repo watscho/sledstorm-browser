@@ -85,7 +85,8 @@ jobs:
           "$runtime" --version
           "$runtime" server/scripts/macos-release.mjs --all
           app="dist/macos/Sled Storm Server.app/Contents"
-          test ! -e "$app/Resources/bin/cloudflared"
+          test -x "$app/Resources/bin/cloudflared"
+          test -s "$app/Resources/licenses/cloudflared-LICENSE.txt"
           test "$("$app/Helpers/SledStormServer" --version)" = "$(cat VERSION)"
           SLED_SERVER_HOME="$RUNNER_TEMP/mac-check" "$app/Helpers/SledStormServer" self-test | jq -e '.ok == true and .sea == true'
           echo "sums=$(shasum -a 256 dist/macos/SHA256SUMS.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

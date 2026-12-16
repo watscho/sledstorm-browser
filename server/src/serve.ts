@@ -16,8 +16,6 @@ import { currentBuild } from './runtime-manifest.ts';
 import { selfCommand } from './self.ts';
 import { appVersion } from './version.ts';
 
-declare const __LOCAL_DESKTOP__: boolean | undefined;
-
 export const EXIT_ALREADY_RUNNING = 3;
 
 /** A port override for tests. The web client itself expects ports 8000 and 8006. */
@@ -81,8 +79,7 @@ export async function serve(paths: Paths, { echo, launcher = false }: { echo: bo
     const unprobed = process.env.SLED_SERVER_TUNNEL_PROBE === 'off'
       ? { command: { command: shippedTunnelProgram(paths), args: [] }, guard: selfCommand(['internal', 'guard']) }
       : undefined;
-    const localDesktop = typeof __LOCAL_DESKTOP__ !== 'undefined' && __LOCAL_DESKTOP__;
-    const hosting = service = createHostService({ paths, log, tunnels: localDesktop ? null : unprobed, launcher,
+    const hosting = service = createHostService({ paths, log, tunnels: unprobed, launcher,
       worker: { browser: chosenBrowser({ sea: isSea(), env: process.env, paths }) },
       gamePort: testPort('SLED_SERVER_GAME_PORT'), netplayPort: testPort('SLED_SERVER_NETPLAY_PORT') });
     control = createHostControl({ paths, service: hosting, chooseFolder: folderDialog(), checkGameFolder: launcher, log });

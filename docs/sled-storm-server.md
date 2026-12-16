@@ -2,7 +2,7 @@
 
 The macOS app is a self-contained launcher for Apple Silicon with a
 minimum of **macOS 15**. It bundles Node.js and Chromium.
-This release runs local rooms without a public tunnel. Single Player runs in your browser. The Multiplayer server
+The original 1.5.0 downloads run local rooms. Current macOS source builds include Cloudflare Tunnel. Single Player runs in your browser. The Multiplayer server
 runs a dedicated room with four controller seats for browser players.
 
 ## Downloads
@@ -47,7 +47,15 @@ Closing the app window or pressing **⌘Q** stops the room and local
 game service before the app exits. If players are connected or have a
 reserved controller, the app asks before disconnecting them. Cancel to
 keep the window and room open. The control listener stays on loopback.
-There is no public invitation in this release.
+
+### Internet invitations in current macOS builds
+
+Wait for **Online multiplayer ready**, then use **Copy Invite**. Only share the
+link with people you trust. If Cloudflare disconnects, the server retries
+automatically. Send a fresh link after reconnection. If retries run out,
+open **Details** to see where the connection failed and press **Retry
+Connection** to try again without restarting the room. **Local play only**
+means this build cannot create internet invitations.
 
 ## Disc policy
 

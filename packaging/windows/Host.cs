@@ -8,7 +8,16 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
+internal sealed class Connection {
+    public string headline { get; set; }
+    public string note { get; set; }
+    public string tone { get; set; }
+    public bool retry { get; set; }
+}
+
 internal sealed class Reply {
+    public Connection connection { get; set; }
+    public string invitation { get; set; }
     public string room { get; set; }
     public string folder { get; set; }
     public string progress { get; set; }

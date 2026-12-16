@@ -1,4 +1,4 @@
-// The shared desktop release uses pinned emulator inputs and no tunnel.
+// The shared desktop release uses pinned emulator inputs and the Mac tunnel program.
 import { access, chmod, constants, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pinnedChromium } from './fetch-chromium.mjs';
@@ -26,9 +26,9 @@ export const desktopPins = {
 
 export function checkDesktopResources(manifest) {
   const { emulator, cloudflared } = manifest;
-  if (cloudflared !== null || emulator?.coreData !== desktopPins['network-core.data'] ||
+  if (!cloudflared?.binarySha256 || emulator?.coreData !== desktopPins['network-core.data'] ||
       emulator.nativeBuild !== desktopPins['native-build.json'] || emulator.webgl2 !== desktopPins['enge-hardware.js'])
-    throw new Error('Expected the verified local-only desktop payload.');
+    throw new Error('Expected the verified Mac desktop payload with Cloudflare Tunnel.');
 }
 
 const WEB_SOURCE_FILES = [
@@ -86,11 +86,10 @@ export async function stageResources(target, { candidate = false } = {}) {
   }
   const index = join(web, 'index.html');
   const html = await readFile(index, 'utf8');
-  const marker = desktopMode() ? ' data-local-only="true"' : '';
-  await writeFile(index, html.replace('<html lang="en">', '<html lang="en" data-launcher="mac"' + marker + '>'));
+  await writeFile(index, html.replace('<html lang="en">', '<html lang="en" data-launcher="mac">'));
   await stagePanel(target);
 
-  const program = desktopMode() ? null : await pinnedCloudflared();
+  const program = await pinnedCloudflared();
   let cloudflared = null;
   if (program) {
     await mkdir(join(target, 'bin'), { recursive: true });

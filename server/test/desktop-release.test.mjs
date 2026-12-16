@@ -27,20 +27,20 @@ test('reject altered emulator inputs before any platform stages them', () => {
   assert.throws(() => acceptInput('network-core.data', Buffer.from('tampered'), hash));
   assert.throws(() => acceptInput('network-core.data', bytes, undefined));
 });
-test('desktop mode has no tunnel program and requires the actual locked Mac resources', async () => {
+test('Mac desktop mode requires a tunnel program and locked emulator resources', async () => {
   const { desktopMode, checkDesktopResources } = await import('../scripts/stage-resources.mjs');
   const { pins } = await import('../../packaging/windows/payload.mjs');
   assert.equal(desktopMode({}), false);
   assert.equal(desktopMode({ SLED_DESKTOP_RELEASE: '1' }), true);
-  const manifest = { cloudflared: null, emulator: {coreData: pins['network-core.data'],
+  const manifest = { cloudflared: { binarySha256: 'a'.repeat(64) }, emulator: {coreData: pins['network-core.data'],
     nativeBuild: pins['native-build.json'], webgl2: pins['enge-hardware.js']} };
   checkDesktopResources(manifest);
-  assert.throws(() => checkDesktopResources({...manifest, cloudflared: {}}));
+  assert.throws(() => checkDesktopResources({...manifest, cloudflared: null}));
   for (const key of Object.keys(manifest.emulator)) {
     assert.throws(() => checkDesktopResources({...manifest, emulator: {...manifest.emulator, [key]: '0'.repeat(64)}}));
   }
-  assert.match(await read('server/scripts/stage-resources.mjs'), /desktopMode\(\) \? null : await pinnedCloudflared/);
-  assert.match(await read('server/src/serve.ts'), /tunnels: .*\? null : unprobed/);
+  assert.match(await read('server/scripts/stage-resources.mjs'), /const program = await pinnedCloudflared/);
+  assert.match(await read('server/src/serve.ts'), /tunnels: unprobed/);
   assert.match(await read('server/scripts/macos-release.mjs'), /checkDesktopResources\(manifest\)/);
   assert.match(await read('web/app.js'), /'#copy-invite'\)\.hidden = [^;]*localOnly/);
 });

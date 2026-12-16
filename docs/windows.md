@@ -41,7 +41,12 @@ Choose one based on where you want to keep your profiles.
    choose **Reconnect**. If the local launch address expires after 30 seconds,
    click **Join room** again.
 
-This Windows launcher hosts on one PC and cannot generate a public link.
+The original 1.5.0 downloads support local rooms only. In current source builds,
+**Start room** also starts Cloudflare Tunnel. Once **Online multiplayer ready**
+appears, use **Copy Invite**. Guests need their own game files. The room stays
+available locally during automatic reconnection. After a failure, open
+**Details** and use **Retry Connection** without restarting the game.
+Share the new link after the tunnel reconnects.
 To join a room hosted elsewhere, [open its invitation in a desktop browser](multiplayer.md).
 See [controls, graphics and saves](browser-lobby.md) to set up each player.
 
