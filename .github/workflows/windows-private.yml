@@ -1,0 +1,97 @@
+name: Windows x64 test draft
+on:
+  push:
+    branches: [w1-windows-tests]
+
+permissions: {}
+
+concurrency:
+  group: windows-draft
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: >-
+      github.event_name == 'push' && github.event.deleted == false &&
+      github.event.repository.private == false && github.event.repository.fork == false &&
+      github.repository == 'watscho/sledstorm-browser' && github.repository_id == '1448534235' &&
+      github.actor == 'watscho' && github.triggering_actor == 'watscho' &&
+      github.ref == 'refs/heads/w1-windows-tests' && github.run_attempt == '1'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Confirm the owner and live repository before checkout
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:GITHUB_REF -cne 'refs/heads/w1-windows-tests') { throw 'Unexpected ref' }
+          $api = 'https://api.github.com/repos/watscho/sledstorm-browser'
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $repo = Invoke-RestMethod -Uri $api -Headers $headers
+          if ($repo.id -ne 1448534235 -or $repo.visibility -cne 'public' -or
+              $repo.fork -ne $false -or $repo.full_name -cne 'watscho/sledstorm-browser') {
+            throw 'Unexpected target'
+          }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify dependencies and test both unsigned layouts
+        shell: powershell
+        run: .\packaging\windows\Build.ps1 -Hosted
+      - name: Verify outputs and attach only to an unpublished draft
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:GITHUB_REF -cne 'refs/heads/w1-windows-tests') { throw 'Unexpected ref' }
+          $api = 'https://api.github.com/repos/watscho/sledstorm-browser'
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $repo = Invoke-RestMethod -Uri $api -Headers $headers
+          if ($repo.id -ne 1448534235 -or $repo.visibility -cne 'public' -or
+              $repo.fork -ne $false -or $repo.full_name -cne 'watscho/sledstorm-browser') {
+            throw 'Unexpected target'
+          }
+          $version = (Get-Content -LiteralPath 'VERSION' -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          $stem = "SledStorm-$version-win-x64"
+          $dir = "$env:RUNNER_TEMP\w1-results\$stem-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $expected = @("$stem-portable.zip", "$stem-setup.exe")
+          $files = @(Get-ChildItem -LiteralPath $dir -Force)
+          if ($files.Count -ne 3) { throw 'Unexpected output count' }
+          foreach ($item in $files) {
+            if ($item.PSIsContainer -or $item.LinkType -or !$item.Length) { throw 'Invalid output' }
+          }
+          $lines = @(Get-Content -LiteralPath "$dir\SHA256SUMS")
+          if ($lines.Count -ne 2) { throw 'Unexpected checksum count' }
+          $hashes = @{}
+          foreach ($file in $expected) {
+            $hash = (Get-FileHash -LiteralPath "$dir\$file" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($lines -cnotcontains "$hash  $file") { throw "Checksum mismatch for $file" }
+            $hashes[$file] = "sha256:$hash"
+          }
+          $hashes['SHA256SUMS'] = 'sha256:' + (Get-FileHash -LiteralPath "$dir\SHA256SUMS" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $body = @{
+            draft = $true
+            prerelease = $true
+            target_commitish = $env:GITHUB_SHA
+            tag_name = "w1-test-$env:GITHUB_RUN_ID"
+            name = "Windows x64 $version - unsigned test $env:GITHUB_RUN_ID"
+            body = 'Private test files. Do not publish. Verify SHA256SUMS on Windows before use. Game files are not included.'
+          } | ConvertTo-Json
+          $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers -ContentType 'application/json' -Body $body
+          if ($release.draft -ne $true -or !$release.id) { throw 'Expected an unpublished draft' }
+          $id = $release.id
+          $upload = "https://uploads.github.com/repos/watscho/sledstorm-browser/releases/$id/assets"
+          foreach ($file in ($expected + 'SHA256SUMS')) {
+            $current = Invoke-RestMethod -Uri "$api/releases/$id" -Headers $headers
+            if ($current.draft -ne $true) { throw 'Draft is no longer private' }
+            $asset = Invoke-RestMethod -Method Post -Uri "$($upload)?name=$file" -Headers $headers -ContentType 'application/octet-stream' -InFile "$dir\$file"
+            if ($asset.state -ne 'uploaded' -or $asset.digest -cne $hashes[$file]) { throw "Upload verification failed for $file" }
+          }
+          $final = Invoke-RestMethod -Uri "$api/releases/$id" -Headers $headers
+          if ($final.draft -ne $true -or $final.assets.Count -ne 3) { throw 'Expected three files on an unpublished draft' }
+          Write-Host 'Both unsigned layouts and their checksum file were verified in the draft.'
