@@ -5,17 +5,39 @@ to four players in desktop browsers. A dedicated room keeps the game running
 on the host computer. Players can use a personal camera and the original HUD
 while sharing the game's menus, races and pause state.
 
+**[Windows downloads](#download-and-launch-on-windows)** · [macOS downloads](docs/sled-storm-server.md#downloads) · [Join a room](#join-an-existing-room)
+
 <p align="center">
   <img src="docs/images/sled-storm-pal-cover.jpg" alt="Sled Storm PlayStation PAL cover art" width="320">
 </p>
 
-## Choose how to run it
+## Download and launch on Windows
 
-**[Download Sled Storm Browser 1.4.0](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0)**
+**Free preview · Windows 10 and 11 x64 · Version 1.4.0**
+
+Choose one download. Both include the launcher, emulator and local room server.
+
+| Download | First launch |
+| --- | --- |
+| **[Portable ZIP · 44.1 MB](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SledStorm-1.4.0-win-x64-portable.zip)** | Choose **Extract All**, then run `SledStorm.exe` from the extracted folder. |
+| **[Setup EXE · 32.8 MB](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SledStorm-1.4.0-win-x64-setup.exe)** | Run the installer, then open **Start → Sled Storm**. |
+
+Select **Browse...** and choose your PAL SLES-02194 game folder with one
+CUE and eleven BIN tracks. Click **Play solo** or **Start room** for local
+multiplayer on one PC. The game is not included.
+
+> [!IMPORTANT]
+> Both downloads are unsigned. Check [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SHA256SUMS) before opening them.
+> You need Microsoft Edge and .NET Framework 4.8.
+
+**[Windows setup, profiles and troubleshooting](docs/windows.md)** · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0-windows.1)
+
+## Choose how to run it
 
 | What you want to do | What to use |
 | --- | --- |
 | Join a friend's room | Open the full invitation in a compatible desktop browser. |
+| Play solo or start a room on one Windows PC | [Download Portable or Setup](#download-and-launch-on-windows). |
 | Play solo offline or host through a macOS window | Open **Sled Storm Server.app** on an Apple Silicon Mac with macOS 15 or later. |
 | Host and manage a room from the terminal on Apple Silicon | Run **SledStormServer**, the standalone Node.js SEA build. |
 | Work on the emulator or run the project directly from a checkout | Use the **Python launcher** with the source-built emulator. |
@@ -117,7 +139,8 @@ saved ZIP again in **Game files**. [Disc setup](docs/setup.md#add-the-game-files
 
 ## Release status
 
-**Version 1.4.0.** The Apple Silicon app is available as a DMG and a ZIP for
+**Version 1.4.0.** The [Windows preview](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0-windows.1) includes Portable and Setup.
+The [Apple Silicon release](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0) provides a DMG and a ZIP for
 macOS 15 or later. The standalone SEA ZIP provides terminal control. The
 release also includes GitHub's source archives and checksums for all three
 macOS downloads.
