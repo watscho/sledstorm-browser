@@ -8,7 +8,7 @@ to host and a mix of desktop devices to play.
 | --- | --- | --- |
 | Apple Silicon Mac (M1 or later) | Use the invitation in a compatible desktop browser. | [macOS DMG, app ZIP or standalone SEA ZIP](sled-storm-server.md#downloads) on macOS 15 or later, or [build and launch from source](setup.md). |
 | Intel Mac | Use the invitation in a compatible desktop browser. | [Try the Python source workflow](setup.md). Intel hosting qualification is open. |
-| Linux desktop | Use the invitation in a compatible desktop browser. | [Try the Python source workflow](setup.md). Linux hosting qualification is open. |
+| Linux desktop | Use the invitation in a compatible desktop browser. | [Download AppImage or DEB for x86-64](linux.md) to host on one PC, or [run from source](setup.md). |
 | Windows desktop | Use the invitation in a compatible desktop browser. | [Download Portable or Setup for Windows 10 and 11 x64](windows.md). This preview hosts on one PC. |
 | Phone, tablet or Chromebook | Mobile and Chromebook coverage remains open. Use a desktop setup for a planned multiplayer session. | These devices are outside the hosting matrix. |
 
@@ -31,6 +31,11 @@ to host and a mix of desktop devices to play.
 The [Windows launcher](windows.md#play-on-one-pc) supports solo play and
 local rooms with up to four separate Edge profiles. It cannot generate a
 public invitation. A full four-player Windows race remains unverified.
+
+The [Linux launcher](linux.md#start-playing) supports solo play and up to
+four profiles on one PC. Ubuntu 24.04 tests used Chrome and synthetic game
+state. A full race with a real disc remains unverified. Public invitations
+are unavailable in the Linux preview.
 
 The **macOS app** bundles the server, emulator browser and tunnel tool.
 Its window combines the mode selector, game folder, room settings, live
