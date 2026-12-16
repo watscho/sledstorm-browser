@@ -65,7 +65,12 @@ Both packages use the same settings and browser profiles in `~/.local/share/sled
 3. For up to four players on this computer, set the PAL options, click **Start room**, then **Join room** once per distinct player profile. Keep the launcher open. Use the same profile to reconnect or return after loading a save.
 4. Save your progress before stopping the room. Export important saves from the game as a separate backup.
 
-This release supports local play on one computer. It cannot create public invitations.
+The original 1.5.0 downloads support local rooms only. In current source builds,
+**Start room** also starts Cloudflare Tunnel. Once **Online multiplayer ready**
+appears, use **Copy Invite**. Guests need their own game files. The room stays
+available locally during automatic reconnection. After a failure, open
+**Details** and use **Retry Connection** without restarting the game.
+Share the new link after the tunnel reconnects.
 
 ## Automated checks
 

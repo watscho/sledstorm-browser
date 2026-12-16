@@ -6,7 +6,7 @@ const FOLDER = '/Users/owner/Games/Sled Storm';
 const LOCAL = 'http://127.0.0.1:8000/#room';
 const PUBLIC = `https://synthetic-test.trycloudflare.com/access/${'a'.repeat(48)}#room`;
 const SETUP = 'Choose the game folder and the disc policy to start hosting.';
-const NO_ADDRESS = 'The public address is not available. The game still works on this computer.';
+const NO_ADDRESS = 'Cloudflare did not register a tunnel before the timeout.';
 const DAMAGED = 'The configuration file is damaged. Choose the game folder again.';
 const QUESTION = 'Players are in the room: 1 connected, 0 away with a controller kept. Stop it anyway?';
 const DISC = { pal: true, archiveBytes: 642_900_000, tracks: 2 };
@@ -105,7 +105,7 @@ test('while the server prepares and starts, it can be stopped and the setup is l
   assert.equal(preparing.headline, 'Preparing the game files');
   assert.equal(preparing.game, null);
   const starting = view({ config: chosen(), report: report('starting', { game: DISC, room: 'starting', tunnel: 'starting' }) });
-  assert.equal(starting.headline, 'Starting');
+  assert.equal(starting.headline, 'Connecting to Cloudflare…');
   assert.equal(starting.game, 'Sled Storm (PAL), 2 tracks, 613 MB');
   assert.deepEqual(starting.details, [['Version', '1.2.0'], ['Room', 'starting'], ['Public address', 'starting'], ['Second address', 'off']]);
   for (const under of [preparing, starting]) {
@@ -132,7 +132,8 @@ test('an online room shows its invitation, its players and the way into the game
   assert.deepEqual(online, {
     application: 'Sled Storm Server',
     version: '1.2.0',
-    headline: 'Online',
+    headline: 'Online multiplayer ready',
+    connection: { headline: 'Online multiplayer ready', tone: 'ready', note: 'Copy the invite link to share it with friends.' },
     sentence: null,
     setup: { unfinished: false, folder: FOLDER, policy: 'shared-allowed', locked: true },
     options: { progress: 'all', camera: true, locked: true, note: PAL_ONLY },
@@ -161,22 +162,26 @@ test('an online room shows its invitation, its players and the way into the game
 test('a room without a public address says so and can still be played on this computer', () => {
   const local = view({ config: chosen(), invitation: { url: null, localUrl: LOCAL },
     report: room('degraded', { tunnel: 'failed', problem: { component: 'tunnel', message: NO_ADDRESS } }) });
-  assert.equal(local.headline, 'Running, with a problem');
-  assert.equal(local.sentence, NO_ADDRESS);
+  assert.equal(local.headline, 'Cloudflare connection failed');
+  assert.equal(local.sentence, null);
   // The address has failed: none is coming until a start tries it again.
-  assert.deepEqual(local.invite, { url: null, note: 'The public address is not available.' });
+  assert.deepEqual(local.invite, { url: null, note: 'Friends cannot join over the internet. Retry without leaving your local game.' });
   assert.equal(local.openGame, LOCAL);
   // While the tunnel starts or tries again, one is on its way.
   for (const tunnel of ['starting', 'retrying'])
     assert.deepEqual(view({ invitation: { url: null, localUrl: LOCAL }, report: room('online', { tunnel }) }).invite,
-      { url: null, note: 'The public address is not available yet.' }, tunnel);
+      { url: null, note: tunnel === 'starting' ? 'Creating an invite link for your friends.' : 'Retrying automatically. Share the new invite link when the connection returns.' }, tunnel);
   assert.deepEqual(view({ invitation: { url: null, localUrl: LOCAL }, report: room('degraded', { tunnel: 'off' }) }).invite,
-    { url: null, note: 'The public address is not available.' });
+    { url: null, note: 'Cloudflare Tunnel is unavailable in this build. Friends cannot join over the internet.' });
+  const missing = view({ report: room('degraded', { tunnel: 'failed',
+    problem: { component: 'tunnel', retryable: false, message: 'Missing executable.' } }) });
+  assert.equal(missing.headline, 'Local play only');
+  assert.equal(Boolean(missing.connection.retry), false);
   // What has failed can be tried again, and the room can be stopped.
   assert.deepEqual(local.start, { shown: true, enabled: true });
   assert.deepEqual(local.stop, { shown: true, enabled: true, label: 'Stop Server' });
   assert.equal(local.setup.locked, true);
-  assert.deepEqual(local.details, [['Version', '1.2.0'], ['Room', 'open'], ['Public address', 'failed'], ['Second address', 'off']]);
+  assert.deepEqual(local.details, [['Version', '1.2.0'], ['Room', 'open'], ['Public address', 'failed'], ['Second address', 'off'], ['Tunnel error', NO_ADDRESS]]);
 
   // Before the room is open there is neither link, and nothing is said to be missing.
   const early = view({ config: chosen(), report: report('starting', { room: 'starting' }), invitation: null });
@@ -281,7 +286,7 @@ test('a state or a value that the page does not know is shown as it is', () => {
   assert.deepEqual(links.invite, { url: null, note: null });
   assert.equal(links.openGame, null);
   const half = view({ report: room('online'), invitation: { url: 7, localUrl: LOCAL } });
-  assert.deepEqual(half.invite, { url: null, note: 'The public address is not available yet.' });
+  assert.deepEqual(half.invite, { url: null, note: 'Checking the room invitation.' });
   assert.equal(half.openGame, LOCAL);
 
   // Without a host, a status still gives a view.

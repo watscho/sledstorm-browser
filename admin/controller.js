@@ -228,7 +228,10 @@ export function createPanel({ ask, render, wait, clipboard, lost, save, openGame
       const { progress = DEFAULT_OPTIONS.progress, camera = DEFAULT_OPTIONS.camera } = saved;
       return press('options', '/api/config', json('PUT', { roomOptions: { progress, camera, ...change } }));
     },
-    start: () => press('start', '/api/host/start', POST, () => { openOnReady = true; }),
+    start: () => {
+      const retry = shown?.connection?.retry;
+      return press('start', '/api/host/start', POST, () => { if (!retry) openOnReady = true; });
+    },
     async solo() {
       if (!ready() || !openGame) return;
       forget();

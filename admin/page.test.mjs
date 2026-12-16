@@ -17,7 +17,7 @@ const FOLDER = '/Users/owner/Games/Sled Storm';
 const LOCAL = 'http://127.0.0.1:8000/#room';
 const PUBLIC = `https://synthetic-test.trycloudflare.com/access/${'a'.repeat(48)}#room`;
 const SETUP = 'Choose the game folder and the disc policy to start hosting.';
-const NO_ADDRESS = 'The public address is not available. The game still works on this computer.';
+const NO_ADDRESS = 'Cloudflare did not register a tunnel before the timeout.';
 const NOT_CONNECTED = 'This page is not connected to the server. Open Sled Storm Server again.';
 const NOT_RUNNING = 'This page cannot reach the server. Open Sled Storm Server to start it or to reach it again.';
 const PAL_ONLY = 'Unlocked content and separate cameras need the verified PAL disc.';
@@ -485,11 +485,11 @@ test('an open room shows its players and its links, and a link that is gone leav
   const page = await opened(t, { kept: SESSION, table: hosting() });
   assert.deepEqual(page.taken(), ['GET /api/status', 'GET /api/config', 'GET /api/invitation']);
   const online = {
-    application: 'Sled Storm Server', headline: 'Online', sentence: null,
+    application: 'Sled Storm Server', headline: 'Online multiplayer ready', sentence: null,
     unfinished: false, folder: FOLDER, noFolder: false, game: 'Sled Storm (PAL), 2 tracks, 613 MB',
     chooseFolder: { label: 'Choose game folder', enabled: false }, shared: { checked: true, enabled: false }, local: { checked: false, enabled: false },
     allContent: { checked: true, enabled: false }, original: { checked: false, enabled: false }, camera: { checked: true, enabled: false }, optionsNote: PAL_ONLY,
-    start: { label: 'Start Server', enabled: false }, stop: { label: 'Stop Server', enabled: true }, newGame: { label: 'New game', enabled: true },
+    start: null, stop: { label: 'Stop Server', enabled: true }, newGame: { label: 'New game', enabled: true },
     players: '1', inviteNote: null, invite: PUBLIC, copy: { label: 'Copy invite link', enabled: true }, openGame: LOCAL,
     autoStart: { checked: false, enabled: true },
     details: ['dt Version', 'dd 1.2.0', 'dt Room', 'dd open', 'dt Public address', 'dd online', 'dt Second address', 'dd off'],
@@ -501,9 +501,9 @@ test('an open room shows its players and its links, and a link that is gone leav
   Object.assign(page.answers, { 'GET /api/status': ok(room('degraded', { tunnel: 'failed', problem: { component: 'tunnel', message: NO_ADDRESS } })),
     'GET /api/invitation': ok({ url: null, localUrl: LOCAL }) });
   await page.later();
-  assert.deepEqual(page.screen, { ...online, headline: 'Running, with a problem', sentence: NO_ADDRESS, start: { label: 'Start Server', enabled: true },
-    inviteNote: 'The public address is not available.', invite: null, copy: null,
-    details: ['dt Version', 'dd 1.2.0', 'dt Room', 'dd open', 'dt Public address', 'dd failed', 'dt Second address', 'dd off'] });
+  assert.deepEqual(page.screen, { ...online, headline: 'Cloudflare connection failed', sentence: null, start: { label: 'Retry Connection', enabled: true },
+    inviteNote: 'Friends cannot join over the internet. Retry without leaving your local game.', invite: null, copy: null,
+    details: ['dt Version', 'dd 1.2.0', 'dt Room', 'dd open', 'dt Public address', 'dd failed', 'dt Second address', 'dd off', 'dt Tunnel error', 'dd ' + NO_ADDRESS] });
   assert.equal(page.document.at('invite-url').value, '', 'a link that is not offered is not kept in the page');
 
   // The room is stopped: nothing of it stays.
@@ -764,4 +764,31 @@ test('markup that the server sends is text in the page', async t => {
     [markup, markup, `/Users/owner/${markup}`, '0', `https://example.test/${markup}`, null,
       ['dt Version', `dd ${markup}`, 'dt Room', `dd ${markup}`]]);
   assert.deepEqual([...new Set(page.document.created)].sort(), ['dd', 'dt'], 'the page makes no element but the lines of its details');
+});
+
+test('native invitations explain local play, retry a failed tunnel and recover without opening another tab', async t => {
+  const page = await opened(t, { kept: SESSION, table: hosting(), native: true });
+  const { at, shown } = page.document;
+  assert.equal(page.screen.headline, 'Online multiplayer ready');
+  page.answers['GET /api/invitation'] = ok({ url: null, localUrl: LOCAL });
+  for (const [tunnel, headline] of [['off', 'Local play only'], ['starting', 'Connecting to Cloudflare…'],
+    ['retrying', 'Reconnecting to Cloudflare…'], ['failed', 'Cloudflare connection failed']]) {
+    const problem = ['failed', 'retrying'].includes(tunnel) ? { component: 'tunnel', message: 'Cloudflare registration timed out.' } : null;
+    page.answers['GET /api/status'] = ok(room(problem ? 'degraded' : tunnel === 'off' ? 'online' : 'starting', { tunnel, problem }));
+    await page.later();
+    assert.equal(page.screen.headline, headline);
+    assert.equal(shown('copy-room-invite'), false);
+    assert.equal(shown('start'), tunnel === 'failed');
+    assert.equal(shown('public-status'), true);
+  }
+  assert.equal(at('start').textContent, 'Retry Connection');
+  assert.equal(shown('details'), true);
+  assert.ok(at('details-list').children.some(item => item.textContent === 'Cloudflare registration timed out.'));
+  page.answers['POST /api/host/start'] = accepted;
+  Object.assign(page.answers, hosting());
+  await page.press('start');
+  assert.ok(page.taken().includes('POST /api/host/start'));
+  assert.deepEqual(page.gameTabs, []);
+  assert.equal(shown('copy-room-invite'), true);
+  assert.equal(shown('details'), false);
 });

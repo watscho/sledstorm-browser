@@ -155,7 +155,16 @@ class Window:
         self.buttons["solo"].get_style_context().add_class("suggested-action")
         self.state = put(Gtk.Label(xalign=0, label="Starting local server…"), 0, 6, 4)
         self.detail = put(Gtk.Label(xalign=0, wrap=True, max_width_chars=62), 0, 7, 4)
-        put(Gtk.Label(xalign=0, label="This PC only. Public links require an approved internet service."), 0, 8, 4)
+        self.connection = put(Gtk.Label(xalign=0), 0, 8, 4)
+        self.note = put(Gtk.Label(xalign=0, wrap=True, max_width_chars=62), 0, 9, 4)
+        for col, (cmd, label) in enumerate([("invite", "Copy Invite"), ("retry", "Retry Connection"), ("details", "Details")]):
+            button = put(Gtk.Button(label=label), col, 10)
+            button.set_no_show_all(True)
+            if cmd == "details":
+                button.connect("clicked", lambda _: dialog(self.window, self.reason))
+            else:
+                button.connect("clicked", lambda _, action=cmd: self.run(action))
+            self.buttons[cmd] = button
 
     def choose(self, _):
         picker = Gtk.FileChooserDialog(title="Choose game folder", transient_for=self.window,
@@ -188,7 +197,17 @@ class Window:
             hint = "Solo can also open your game files in the browser."
         if room == "restoring":
             hint = "Reconnect with the profile that loaded the save."
-        self.detail.set_text(reply.get("problem") or hint)
+        link = reply.get("connection") or {}
+        self.reason = reply.get("problem")
+        self.detail.set_text(hint if link else self.reason or hint)
+        tone = link.get("tone")
+        color = {"ready": "#27ae60", "failed": "#e04b43", "local": "#ea8623"}.get(tone, "#c89917")
+        dot = f'<span foreground="{color}">●</span> ' if tone else ""
+        self.connection.set_markup(dot + GLib.markup_escape_text(link.get("headline", "")))
+        self.note.set_text(link.get("note", ""))
+        self.buttons["invite"].set_visible(tone == "ready")
+        self.buttons["retry"].set_visible(bool(link.get("retry")))
+        self.buttons["details"].set_visible(bool(link and self.reason))
 
     def on_close(self, *_):
         self.run("quit")
@@ -241,6 +260,11 @@ class Window:
                 self.host.play(self.profile.get_active() + 1, reply["url"],
                                lambda message: GLib.idle_add(dialog, self.window, message))
             self.update(reply)
+            if command == "invite":
+                clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+                clipboard.set_text(reply["invitation"], -1)
+                clipboard.store()
+                self.note.set_text("Invite link copied.")
         except Exception as exc:
             if self.smoke or self.initial or isinstance(exc, BrokenPipeError) or self.host.child.poll() is not None:
                 self.failed = True
@@ -288,7 +312,7 @@ if __name__ == "__main__":
     try:
         import gi
         gi.require_version("Gtk", "3.0")
-        from gi.repository import GLib, Gtk
+        from gi.repository import Gdk, GLib, Gtk
     except (ImportError, ValueError):
         sys.exit("Install python3-gi and gir1.2-gtk-3.0 for the system Python 3.")
     smoke = sys.argv[1:] == ["--smoke"]

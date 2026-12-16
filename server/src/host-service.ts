@@ -31,7 +31,7 @@ export type HostComponent = 'config' | 'emulator' | 'game-data' | 'runtime' | 'n
 export interface HostStatus {
   /** `online` means that the local game, the room and the public address all work. */
   state: HostState;
-  problem: { component: HostComponent; message: string } | null;
+  problem: { component: HostComponent; message: string; retryable?: boolean } | null;
   game: { pal: boolean; archiveBytes: number; tracks: number } | null;
   localUrl: string | null;
   gatewayPort: number | null;
@@ -122,7 +122,7 @@ const GAME_PORT = 8000;
 const NETPLAY_PORT = 8006;
 
 const DISC_CHANGED = 'The game files changed after they were prepared. Start the server again.';
-const NO_ADDRESS = 'The public address is not available. The game still works on this computer.';
+const NO_ADDRESS = 'Cloudflare Tunnel could not connect.';
 const ROOM_RESTARTING = 'The room is not open at the moment. The server is starting it again.';
 const roomFailed = (reason: string | null) =>
   `The room could not be started${reason ? ` (${reason})` : ''}. Start the server again.`;
@@ -174,7 +174,7 @@ async function expectFree(port: number): Promise<void> {
 const executable = (path: string) => access(path, constants.X_OK).then(() => true, () => false);
 
 /** The tunnel program that ships in the resource root. */
-export const shippedTunnelProgram = (paths: Paths) => join(paths.resourceRoot, 'bin', 'cloudflared');
+export const shippedTunnelProgram = (paths: Paths) => join(paths.resourceRoot, 'bin', process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared');
 
 /** The connector protocol of the primary tunnel, as tools/play-online.py takes it from the environment. */
 function primaryProtocol(): string {
@@ -183,12 +183,14 @@ function primaryProtocol(): string {
 }
 
 export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPort = NETPLAY_PORT, accessToken, tunnels, worker,
-  launcher = false, consumeLaunch }: {
+  launcher = false, backgroundTunnel = false, consumeLaunch }: {
   paths: Paths;
   log: Log;
   gamePort?: number;
   netplayPort?: number;
   launcher?: boolean;
+  /** A pipe-based launcher must be able to poll and stop while the tunnel connects. */
+  backgroundTunnel?: boolean;
   consumeLaunch?: (path: string) => string | null;
   /** The gateway credential, 48 hexadecimal digits. Random unless a test supplies one. */
   accessToken?: string;
@@ -373,7 +375,9 @@ export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPor
       if (tunnel === 'starting' || roomState === 'starting') return set({ ...base, state: 'starting' });
       if (tunnel === 'retrying' || tunnel === 'failed') {
         return set({ ...base, state: 'degraded',
-          problem: { component: 'tunnel', message: live.noProgram ? 'This build has no tunnel program.' : NO_ADDRESS } });
+          problem: live.noProgram
+            ? { component: 'tunnel', retryable: false, message: 'This build has no tunnel program.' }
+            : { component: 'tunnel', message: live.primary?.failure() ?? NO_ADDRESS } });
       }
       set(base);
     };
@@ -567,7 +571,7 @@ export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPor
      */
     const addressSettled = async (interrupted: AbortSignal) => {
       const wake = () => live.wake?.();
-      const pending = () => (live.primary !== null && !['online', 'failed'].includes(live.primary.state()))
+      const pending = () => (!backgroundTunnel && live.primary !== null && !['online', 'failed'].includes(live.primary.state()))
         || (live.room !== null && !['open', 'restoring', 'failed'].includes(live.room.state()));
       interrupted.addEventListener('abort', wake);
       while (live.active && !interrupted.aborted && pending())

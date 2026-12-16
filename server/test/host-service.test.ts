@@ -675,7 +675,7 @@ test('a tunnel that fails leaves the local game working and the host degraded', 
   assert.equal(status.state, 'degraded');
   assert.equal(status.tunnel, 'failed');
   assert.deepEqual(status.problem, { component: 'tunnel',
-    message: 'The public address is not available. The game still works on this computer.' });
+    message: 'Cloudflare did not register a tunnel before the timeout.' });
   assert.equal(host.invitation(), null);
   assert.equal((await fetch(`http://127.0.0.1:${gamePort}/session-info`)).status, 200);
 });
@@ -737,7 +737,7 @@ test('a build without the tunnel program says so', async t => {
   const status = await host.start();
   assert.equal(status.state, 'degraded');
   assert.equal(status.tunnel, 'failed');
-  assert.deepEqual(status.problem, { component: 'tunnel', message: 'This build has no tunnel program.' });
+  assert.deepEqual(status.problem, { component: 'tunnel', retryable: false, message: 'This build has no tunnel program.' });
   assert.equal((await fetch(`http://127.0.0.1:${gamePort}/session-info`)).status, 200);
 });
 

@@ -595,7 +595,7 @@ test('a server without a tunnel program hosts locally and says so', async () => 
     ({ pid } = await staged.command());
     const { host } = await staged.hostState('online', 'degraded', 'failed');
     assert.equal(host.state, 'degraded');
-    assert.deepEqual(host.problem, { component: 'tunnel', message: 'This build has no tunnel program.' });
+    assert.deepEqual(host.problem, { component: 'tunnel', retryable: false, message: 'This build has no tunnel program.' });
     assert.equal((await fetch(`http://127.0.0.1:${gamePort}/session-info`)).status, 200);
     assert.equal((await staged.command('invitation')).url, null, 'no link for guests without a public address');
     assert.deepEqual(await staged.command('quit'), { event: 'stopped', pid });
@@ -1464,8 +1464,8 @@ test('the first run, as the page asks for it: a folder from the dialog, a policy
       { progress: 'all', camera: false, locked: false, note: 'Unlocked content and separate cameras need the verified PAL disc.' }]);
 
     await panel.start();
-    const online = await shows('Online');
-    assert.deepEqual(parts(online), { headline: 'Online', sentence: null, setup: { unfinished: false, folder, policy: 'shared-allowed', locked: true },
+    const online = await shows('Online multiplayer ready');
+    assert.deepEqual(parts(online), { headline: 'Online multiplayer ready', sentence: null, setup: { unfinished: false, folder, policy: 'shared-allowed', locked: true },
       start: off, stop: { shown: true, enabled: true, label: 'Stop Server' }, players: '0' });
     assert.equal(online.game, 'Unrecognized disc, 2 tracks, 0 MB');
     // The synthetic disc is not the verified one: its room plays with the original progression and a shared camera.

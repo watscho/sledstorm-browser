@@ -44,7 +44,7 @@ the target tag is unused. With release approval, change the draft tag to
 `v<VERSION>`, target the verified revision and publish as a stable release.
 Check the tag and all download links without signing in.
 
-This release runs on one computer and includes no public tunnel. Windows and
+Current builds include Cloudflare Tunnel for internet invitations. Windows and
 Linux files are unsigned. The macOS app has no Developer ID signature or
 notarization. The synthetic checks do not replace testing a real disc, a
 physical controller, a clean Mac installation or Linux FUSE mounting.

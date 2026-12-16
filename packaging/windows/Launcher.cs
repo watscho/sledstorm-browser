@@ -13,6 +13,11 @@ internal sealed class Launcher : Form {
     readonly Button choose = new Button { Text = "Browse..." }, solo = new Button { Text = "Play solo" },
         start = new Button { Text = "Start room" }, join = new Button { Text = "Join room" },
         stop = new Button { Text = "Stop room" };
+    readonly Button invite = new Button { Text = "Copy Invite", Visible = false },
+        retry = new Button { Text = "Retry Connection", Visible = false },
+        details = new Button { Text = "Details", Visible = false };
+    readonly Label connection = new Label(), note = new Label();
+    string reason;
     readonly Label state = new Label(), detail = new Label();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 2000 };
     readonly SemaphoreSlim gate = new SemaphoreSlim(1);
@@ -30,7 +35,7 @@ internal sealed class Launcher : Form {
         Font = new Font("Segoe UI", 10);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(530, 378);
+        ClientSize = new Size(530, 468);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -55,7 +60,15 @@ internal sealed class Launcher : Form {
         solo.ForeColor = Color.White;
         Place(state, 24, 269, 482, 26);
         Place(detail, 24, 296, 482, 46);
-        Place(new Label { Text = "This PC only. Public links need an approved internet service." }, 24, 343, 489, 28);
+        Place(connection, 24, 341, 482, 24);
+        connection.Font = new Font(Font, FontStyle.Bold);
+        Place(note, 24, 366, 482, 46);
+        Place(invite, 24, 416, 155, 36);
+        Place(retry, 24, 416, 155, 36);
+        Place(details, 190, 416, 100, 36);
+        invite.Click += async (s, e) => await Run("invite");
+        retry.Click += async (s, e) => await Run("retry");
+        details.Click += (s, e) => MessageBox.Show(this, reason, "Connection details");
         choose.Click += async (s, e) => await Run("browse");
         solo.Click += async (s, e) => await Run("solo");
         start.Click += async (s, e) => await Run("start");
@@ -91,7 +104,16 @@ internal sealed class Launcher : Form {
         stop.Enabled = !idle;
         state.Text = idle ? "Local room closed" : String.Format("Room {0}    /    {1} connected    /    {2} reserved",
             reply.room, reply.connected, reply.reserved);
-        detail.Text = reply.problem ?? (reply.room == "restoring" ? "Reconnect with the profile that loaded the save." :
+        var link = reply.connection;
+        reason = reply.problem;
+        connection.Text = link == null ? "" : link.headline;
+        connection.ForeColor = link == null ? ForeColor : link.tone == "ready" ? Color.DarkGreen :
+            link.tone == "failed" ? Color.Firebrick : Color.SaddleBrown;
+        note.Text = link == null ? "" : link.note;
+        invite.Visible = link != null && link.tone == "ready";
+        retry.Visible = link != null && link.retry;
+        details.Visible = link != null && reason != null;
+        detail.Text = (link == null ? reply.problem : null) ?? (reply.room == "restoring" ? "Reconnect with the profile that loaded the save." :
             idle ? "Solo can also load your game files in the browser." :
             "Choose a different profile for each player, then click Join room.");
     }
@@ -123,8 +145,12 @@ internal sealed class Launcher : Form {
                 if (reply.url != null) host.Play(reply.url, player.SelectedIndex + 1);
             }
             UpdateState(reply);
+            if (command == "invite") {
+                Clipboard.SetText(reply.invitation);
+                note.Text = "Invite link copied.";
+            }
         } catch (Exception error) {
-            if (polling) { state.Text = "Server unavailable"; detail.Text = error.Message; }
+            if (polling) { invite.Visible = retry.Visible = details.Visible = false; connection.Text = note.Text = ""; state.Text = "Server unavailable"; detail.Text = error.Message; }
             else MessageBox.Show(this, error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             if (command == "quit" && (host.Exited || MessageBox.Show(this, "Force quit and disconnect any players?",
                 Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)) closing = true;

@@ -32,10 +32,26 @@ const OTHER_DISC = 'This disc plays with the original progression and a shared c
 
 /** The folder's request lasts as long as its dialog is open, and a second press sends nothing that the server could answer. */
 const DIALOG_OPEN = 'The folder dialog is open. Look for it among the windows.';
-/** While the tunnel starts or tries again, an address is on its way; after it has failed, none is until a start. */
-const ADDRESS_COMING = 'The public address is not available yet.';
-const NO_PUBLIC_ADDRESS = 'The public address is not available.';
-const UNDER_WAY = ['starting', 'retrying', 'online'];
+export function connectionStatus(host, url) {
+  if (!['starting', 'online', 'degraded'].includes(host.state) ||
+      (host.problem && host.problem.component !== 'tunnel') || host.room === 'failed') return null;
+  if (host.state === 'starting' && host.tunnel === 'off') return null;
+  if (host.tunnel === 'off' || host.problem?.retryable === false)
+    return { tone: 'local', headline: 'Local play only',
+      note: 'Cloudflare Tunnel is unavailable in this build. Friends cannot join over the internet.' };
+  if (host.tunnel === 'failed')
+    return { tone: 'failed', headline: 'Cloudflare connection failed', retry: true,
+      note: 'Friends cannot join over the internet. Retry without leaving your local game.' };
+  if (host.tunnel === 'retrying')
+    return { tone: 'pending', headline: 'Reconnecting to Cloudflare…',
+      note: 'Retrying automatically. Share the new invite link when the connection returns.' };
+  if (host.tunnel === 'starting')
+    return { tone: 'pending', headline: 'Connecting to Cloudflare…', note: 'Creating an invite link for your friends.' };
+  if (host.tunnel === 'online' && host.state === 'online' && !host.problem)
+    return url ? { tone: 'ready', headline: 'Online multiplayer ready', note: 'Copy the invite link to share it with friends.' }
+      : { tone: 'pending', headline: 'Waiting for invite link…', note: 'Checking the room invitation.' };
+  return null;
+}
 
 /** Whatever the server sent, as text. What it did not send at all is not known. */
 const text = value => (typeof value === 'string' ? value : JSON.stringify(value) ?? 'unknown');
@@ -94,11 +110,14 @@ export function panelView({ report, config, invitation, busy, confirming, notice
   const stoppable = STOPPABLE.includes(state);
   const url = link(invitation?.url);
   const localUrl = link(invitation?.localUrl);
+  const connection = connectionStatus(host, url);
+  const tunnelProblem = connection && host.problem?.component === 'tunnel' ? sentence(host.problem.message) : null;
   return {
     application: text(report?.application),
     version,
-    headline: state === 'idle' && unfinished ? STATES.get('needs_setup') : STATES.get(state) ?? text(state),
-    sentence: sentence(notice) ?? (busy === 'folder' ? DIALOG_OPEN : null) ?? sentence(host.problem?.message) ?? sentence(config?.problem),
+    headline: connection?.headline ?? (state === 'idle' && unfinished ? STATES.get('needs_setup') : STATES.get(state) ?? text(state)),
+    ...(connection && { connection }),
+    sentence: sentence(notice) ?? (busy === 'folder' ? DIALOG_OPEN : null) ?? (tunnelProblem ? null : sentence(host.problem?.message)) ?? sentence(config?.problem),
     setup: { unfinished, folder, policy, locked, ...(sentence(config?.problem) && { problem: config.problem }),
       ...(state === 'failed' && host.problem?.component === 'game-data' && { repair: true }) },
     options: chosenOptions(config, locked, host),
@@ -109,12 +128,12 @@ export function panelView({ report, config, invitation, busy, confirming, notice
     newGame: { shown: renewable, enabled: renewable && state !== 'stopping' && !under, label: confirming === 'newGame' ? 'New game anyway' : 'New game' },
     quit: { enabled: quittable, label: confirming === 'quit' ? 'Quit anyway' : 'Quit server' },
     players: String(Number.isSafeInteger(host.players?.connected) ? host.players.connected : 0),
-    // Without a link of either kind there is no room, and nothing is missing.
-    invite: { url, note: url === null && localUrl !== null ? (UNDER_WAY.includes(host.tunnel) ? ADDRESS_COMING : NO_PUBLIC_ADDRESS) : null },
+    invite: { url, note: url || !localUrl ? null : connection?.note ?? null },
     openGame: state !== 'stopping' && ['open', 'restoring'].includes(host.room) ? localUrl : null,
     autoStart: { checked: config?.autoStart === true, enabled: !under },
     diagnostics: { enabled: !under },
-    details: [['Version', version], ['Room', text(host.room)], ['Public address', text(host.tunnel)], ['Second address', text(host.mirror)]],
+    details: [['Version', version], ['Room', text(host.room)], ['Public address', text(host.tunnel)], ['Second address', text(host.mirror)],
+      ...(tunnelProblem ? [['Tunnel error', tunnelProblem]] : [])],
   };
 }
 

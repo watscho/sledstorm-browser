@@ -1,5 +1,6 @@
 // A child process with an owner: a startup deadline, a readiness signal and a
 // bounded stop that escalates only for this child.
+import { setTimeout as delay } from 'node:timers/promises';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
@@ -27,7 +28,7 @@ export interface OwnedProcessOptions {
   onLine?: (line: string) => void;
   /**
    * A command that takes the child's PID as its last argument and ends the
-   * child once this process is gone, however it died. See `guard` in internal.ts.
+   * child once this process is gone, however it died. See `guard` below.
    */
   guard?: { command: string; args: string[] };
 }
@@ -35,7 +36,7 @@ export interface OwnedProcessOptions {
 export function startOwnedProcess(options: OwnedProcessOptions): Promise<OwnedProcess> {
   const { name, command, args, env, ready, startupMs, onLine, guard } = options;
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { windowsHide: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let started = false;
     let errors = '';
     child.stderr.setEncoding('utf8');
@@ -45,7 +46,7 @@ export function startOwnedProcess(options: OwnedProcessOptions): Promise<OwnedPr
     let watcher: ChildProcess | undefined;
     if (guard) child.once('spawn', () => {
       // The guard reads from a pipe that only this process holds open. It is detached, so it outlives us to do its job.
-      watcher = spawn(guard.command, [...guard.args, String(child.pid)], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
+      watcher = spawn(guard.command, [...guard.args, String(child.pid)], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true, detached: true });
       watcher.on('error', () => { /* Without a guard the child is still stopped the normal way. */ });
       watcher.stdin?.on('error', () => { /* The guard is gone. */ });
       watcher.unref();
@@ -99,5 +100,37 @@ export function startOwnedProcess(options: OwnedProcessOptions): Promise<OwnedPr
       onLine?.(line);
       if (ready?.(line)) handOver();
     });
+  });
+}
+
+/**
+ * Ends another process once this one loses its owner. The owner holds our
+ * input open for as long as it lives, and the system closes it however the
+ * owner dies. This is how a tunnel program never outlives a killed server.
+ * An owner whose child has already ended writes a byte before it closes the
+ * input: the PID may belong to someone else by then, so nothing is signalled.
+ */
+export function guard(target: string | undefined): Promise<number> {
+  const pid = Number(target);
+  if (!Number.isInteger(pid) || pid <= 1) return Promise.resolve(2);
+  const alive = () => {
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  };
+  const signal = (name: NodeJS.Signals) => {
+    try { process.kill(pid, name); } catch { /* It ended by itself. */ }
+  };
+  return new Promise<number>(resolve => {
+    process.stdin.on('error', () => { /* A broken input also means the owner is gone. */ });
+    let released = false;
+    process.stdin.on('data', () => { released = true; });
+    process.stdin.once('close', async () => {
+      if (!released) {
+        signal('SIGTERM');
+        for (let attempt = 0; alive() && attempt < 30; attempt++) await delay(100);
+        if (alive()) signal('SIGKILL');
+      }
+      resolve(0);
+    });
+    process.stdin.resume();
   });
 }

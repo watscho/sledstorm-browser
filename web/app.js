@@ -901,8 +901,7 @@ async function invitationSettings(bios) {
     history.replaceState(null, '', invitationUrl(location.href, '/', room, roomOptions));
     lobby.invitationChanged();
     sharedRoom = room;
-    document.querySelector('#copy-invite').hidden = ['windows', 'linux'].includes(document.documentElement.dataset.launcher) ||
-      document.documentElement.dataset.localOnly === 'true';
+    document.querySelector('#copy-invite').hidden = document.documentElement.dataset.localOnly === 'true';
   };
   return { identity, shareInvitation };
 }

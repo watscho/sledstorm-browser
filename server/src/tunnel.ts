@@ -50,6 +50,7 @@ export interface TunnelOptions {
 
 export interface Tunnel {
   state(): TunnelState;
+  failure(): string | null;
   /** `https://<hostname>` while online, else null. */
   origin(): string | null;
   /** Starts supervising. Does nothing while a start is already under way or online. */
@@ -107,6 +108,7 @@ export function createTunnel(options: TunnelOptions): Tunnel {
   const timing = { ...defaults, ...options.timing };
   let state: TunnelState = 'off';
   let origin: string | null = null;
+  let failure: string | null = null;
   let run: { abort: AbortController; done: Promise<void> } | null = null;
 
   const set = (next: TunnelState, address: string | null = null) => {
@@ -125,6 +127,8 @@ export function createTunnel(options: TunnelOptions): Tunnel {
     let child: OwnedProcess | undefined;
     let home: string | undefined;
     let onlineSince: number | undefined;
+    // Describe the failed stage without including private URLs or child output.
+    let stage = 'Could not start cloudflared.';
     try {
       const port = await freePort();
       const metrics = `http://127.0.0.1:${port}`;
@@ -142,16 +146,21 @@ export function createTunnel(options: TunnelOptions): Tunnel {
       });
       void child.exited.then(() => attempt.abort());
 
+      stage = 'Cloudflare did not register a tunnel before the timeout.';
       await within(timing.readyMs, signal, async limited => {
         while (!await connected(metrics, limited)) await delay(timing.pollMs, undefined, { signal: limited });
       });
+      stage = 'Cloudflare did not return a valid tunnel address.';
       const { hostname } = (await json(`${metrics}/quicktunnel`, signal)).body;
       if (typeof hostname !== 'string' || !/^[a-z0-9-]+\.trycloudflare\.com$/.test(hostname))
         throw new Error('The tunnel program reported an unexpected address.');
       const address = `https://${hostname}`;
+      stage = 'The public tunnel did not pass the connection check.';
       if (options.probe) await within(timing.probeMs, signal, limited => options.probe!(address, limited));
       signal.throwIfAborted();
 
+      failure = null;
+      stage = 'Cloudflare lost the tunnel connection.';
       onlineSince = Date.now();
       log(`The ${name} tunnel is online.`);
       set('online', address);
@@ -161,8 +170,9 @@ export function createTunnel(options: TunnelOptions): Tunnel {
       }
       log(`The ${name} tunnel lost its connection.`);
     } catch {
-      // Stopped, exited, past a deadline or an unusable answer: this launch is over either way.
+      // Record only the stage below.
     } finally {
+      if (!outer.aborted) failure = signal.aborted ? 'cloudflared exited unexpectedly.' : stage;
       outer.removeEventListener('abort', forward);
       attempt.abort();
       // The address stops being handed out before the program is even gone.
@@ -200,6 +210,7 @@ export function createTunnel(options: TunnelOptions): Tunnel {
 
   return {
     state: () => state,
+    failure: () => failure,
     origin: () => origin,
     start() {
       // A tunnel that has failed is supervised by nobody, even while the run that gave it up is still returning.

@@ -25,7 +25,6 @@ export async function buildBundle(directory = distRoot) {
     alias: { ws: join(serverRoot, 'node_modules', 'ws') },
     define: {
       __APP_VERSION__: JSON.stringify(version),
-      __LOCAL_DESKTOP__: JSON.stringify(process.env.SLED_DESKTOP_RELEASE === '1'),
       // ws tries optional native add-ons unless told not to. An executable
       // without node_modules must take the pure JavaScript path.
       'process.env.WS_NO_BUFFER_UTIL': '"1"',
