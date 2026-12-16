@@ -2,6 +2,8 @@
 
 Use this workflow to build and host from a checkout. For the packaged
 Apple Silicon app, use the [app guide](sled-storm-server.md).
+For Windows 10 or 11 x64, [download and launch Portable or Setup](windows.md)
+without setting up Python or building the emulator.
 [Device compatibility](platforms.md) describes the tested paths.
 
 ## Requirements
@@ -14,7 +16,7 @@ internet hosting also needs
 Allow several GB of disk space for tools, the emulator and the disc.
 
 The verified source runs used Apple Silicon macOS. Intel Mac and Linux
-source hosting still need qualification. Windows/WSL hosting remains open.
+source hosting still need qualification. Python hosting on Windows and WSL remains unverified.
 
 ## One-time setup
 

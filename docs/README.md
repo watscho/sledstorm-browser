@@ -1,5 +1,17 @@
 # Documentation
 
+## Download and launch
+
+| Platform | Free downloads | Start here |
+| --- | --- | --- |
+| **Windows 10 and 11 x64** · 1.4.0 preview | [Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SledStorm-1.4.0-win-x64-portable.zip) · [Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SledStorm-1.4.0-win-x64-setup.exe) | [Verify the download and start playing](windows.md) |
+| **macOS 15+** · Apple Silicon | [DMG, app ZIP and standalone ZIP](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0) | [Install and open the Mac app](sled-storm-server.md#downloads) |
+
+**Windows quick start** — Extract the Portable ZIP and open `SledStorm.exe`,
+or run Setup and choose **Start → Sled Storm**. Select your PAL game folder
+with **Browse...**, then **Play solo**. Both packages are unsigned.
+[Check SHA-256](windows.md#check-a-download) before launch.
+
 ## Play or host
 
 | Guide | Use it for |
@@ -8,6 +20,7 @@
 | [Playing with friends](multiplayer.md) | Join, pick game data, start a race and reconnect. |
 | [Controls, graphics and saves](browser-lobby.md) | Configure your player and manage checkpoints. |
 | [macOS downloads and launcher](sled-storm-server.md#downloads) | Choose a DMG, app ZIP or standalone ZIP. Install, upgrade and host from the launcher. |
+| [Windows launcher](windows.md#play-on-one-pc) | Start a local room, join with separate profiles and keep your saves when updating. |
 | [SEA from the terminal](sled-storm-server.md#run-sea-from-the-terminal) | Run or build the standalone server and manage its room from the terminal. |
 | [Python source setup](setup.md) | Install dependencies, build the emulator and run from the terminal. |
 
