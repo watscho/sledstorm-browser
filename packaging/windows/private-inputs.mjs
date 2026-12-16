@@ -9,7 +9,8 @@ import { checkPrebuilt, files, native, pins, verifyDigest } from './payload.mjs'
 const inputs = [
   '.github/workflows/windows-private.yml',
   ...['Build.ps1', 'Hosted.ps1', 'Host.cs', 'Launcher.cs', 'Setup.iss', 'payload.mjs', 'private-inputs.mjs', 'private.gitattributes',
-    'smoke.mjs', 'verify-ws.mjs'].map(name => 'packaging/windows/' + name),
+    'smoke.mjs', 'verify-ws.mjs', 'Check-Launcher.ps1', 'ci-report.mjs', 'profiles.mjs',
+    'profile-client.mjs'].map(name => 'packaging/windows/' + name),
   'packaging/macos/AppIcon.icns', 'packaging/macos/notices.lock.json', 'emulator.lock.json',
   'server/package-lock.json', 'server/scripts/lib.mjs', 'server/scripts/stage-resources.mjs',
   'server/scripts/fetch-chromium.mjs', 'server/scripts/fetch-cloudflared.mjs',

@@ -40,12 +40,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Verify dependencies and test both unsigned layouts
+        id: build
         shell: powershell
         run: .\packaging\windows\Build.ps1 -Hosted
       - name: Verify outputs and attach only to an unpublished draft
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
+          REPORT_SHA256: ${{ steps.build.outputs.report_sha256 }}
         run: |
           if ($env:GITHUB_REF -cne 'refs/heads/w1-windows-tests') { throw 'Unexpected ref' }
           $api = 'https://api.github.com/repos/watscho/sledstorm-browser'
@@ -74,13 +76,24 @@ jobs:
             $hashes[$file] = "sha256:$hash"
           }
           $hashes['SHA256SUMS'] = 'sha256:' + (Get-FileHash -LiteralPath "$dir\SHA256SUMS" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $reportPath = "$env:RUNNER_TEMP\w1-results\verified-summary.md"
+          if ((Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash -ne $env:REPORT_SHA256) {
+            throw 'Windows report digest mismatch'
+          }
+          $summary = Get-Content -LiteralPath $reportPath -Raw -Encoding UTF8
+          if (!$summary.StartsWith("### Windows x64 $version at $env:GITHUB_SHA" + [char]10)) {
+            throw 'Missing or stale Windows verification report'
+          }
+          $tip = Invoke-RestMethod -Uri "$api/git/ref/heads/w1-windows-tests" -Headers $headers
+          if ($tip.object.sha -cne $env:GITHUB_SHA) { throw 'A newer snapshot has superseded this build' }
           $body = @{
             draft = $true
             prerelease = $true
             target_commitish = $env:GITHUB_SHA
-            tag_name = "w1-test-$env:GITHUB_RUN_ID"
+            tag_name = "v$version-windows-ci.$env:GITHUB_RUN_ID"
             name = "Windows x64 $version - unsigned test $env:GITHUB_RUN_ID"
-            body = 'Private test files. Do not publish. Verify SHA256SUMS on Windows before use. Game files are not included.'
+            body = "Unsigned test draft. Review before publishing. Verify SHA256SUMS before use. Game files are not included." +
+              [Environment]::NewLine + [Environment]::NewLine + $summary
           } | ConvertTo-Json
           $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers -ContentType 'application/json' -Body $body
           if ($release.draft -ne $true -or !$release.id) { throw 'Expected an unpublished draft' }

@@ -10,6 +10,7 @@ $root = Split-Path (Split-Path $PSScriptRoot)
 if ($Hosted) {
     . "$PSScriptRoot\Hosted.ps1"
     Assert-TestPush
+    . "$PSScriptRoot\Check-Launcher.ps1"
     $inputs = Join-Path $root 'inputs'
     $output = Join-Path $env:RUNNER_TEMP 'w1-results'
     New-Item -ItemType Directory -Path $output | Out-Null
@@ -95,7 +96,7 @@ if ($Hosted) {
     $stageOptions = @()
 }
 
-function Test-Layout($Directory, [bool]$IsPortable) {
+function Test-Layout($Directory, [bool]$IsPortable, $Layout) {
     # Compare every file before executing anything from the distribution.
     $expected = @{}
     foreach ($item in Get-ChildItem -LiteralPath $payload -File -Recurse -Force) {
@@ -120,8 +121,22 @@ function Test-Layout($Directory, [bool]$IsPortable) {
     Invoke-CheckedProgram "$Directory\SledStorm.exe" '--smoke'
     $data = if ($IsPortable) { "$Directory\Data" } else { $profiles }
     if (!(Test-Path -LiteralPath "$data\data" -PathType Container)) { throw 'Wrong data location' }
+    if ($Hosted) {
+        if ($Layout -ne 'reinstall') {
+            foreach ($number in 1..4) {
+                $player = Join-Path $data "Player-$number"
+                New-Item -ItemType Directory -Path $player | Out-Null
+                Set-Content -LiteralPath "$player\ci-profile.txt" -Value "$Layout-$number" -Encoding ASCII
+            }
+        }
+        Measure-Launcher $Directory $Layout $work
+    }
     & $node "$PSScriptRoot\smoke.mjs" $Directory $edge $work
     if ($LASTEXITCODE) { throw 'Edge integration failed' }
+    if ($Hosted) {
+        & "$Directory\node.exe" "$PSScriptRoot\profiles.mjs" $Directory $edge $work $Layout
+        if ($LASTEXITCODE) { throw "Four-profile integration failed for $Layout" }
+    }
 }
 
 $env:NODE_OPTIONS = $null
@@ -162,21 +177,31 @@ try {
     if ($LASTEXITCODE) { throw 'Setup compilation failed' }
 
     $portable = "$work\Portable test"
+    if ($Hosted) { $portable += ' ' + [char]0x0416 }
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $portable)
-    Test-Layout $portable $true
+    Test-Layout $portable $true 'portable'
     if (Test-Path -LiteralPath $profiles) { throw 'Portable wrote to installed data' }
     $setup = "$candidate\$name-setup.exe"
     $silent = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
     Invoke-CheckedProgram $setup $silent
-    Test-Layout $installed $false
+    Test-Layout $installed $false 'setup'
     if (!(Test-Path -LiteralPath $shortcut)) { throw 'Start menu shortcut missing' }
     $sentinel = "$profiles\keep.txt"
     Set-Content -LiteralPath $sentinel -Value 'preserve'
     Invoke-CheckedProgram $setup $silent
-    Test-Layout $installed $false
+    Test-Layout $installed $false 'reinstall'
+    if ($Hosted) { Confirm-Profiles "$portable\Data" $profiles }
     Invoke-CheckedProgram "$installed\unins000.exe" $silent
+    if ($Hosted) { Confirm-Profiles "$portable\Data" $profiles }
     if ((Test-Path -LiteralPath "$installed\SledStorm.exe") -or (Test-Path -LiteralPath $shortcut) -or
         (Get-Content -LiteralPath $sentinel) -ne 'preserve') { throw 'Uninstall check failed' }
+    if ($Hosted) {
+        $metadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup)
+        $actualVersion = "$($metadata.FileMajorPart).$($metadata.FileMinorPart).$($metadata.FileBuildPart)"
+        if ($actualVersion -cne $version -or $metadata.FilePrivatePart -ne 0) { throw 'Setup version mismatch' }
+        & $node "$PSScriptRoot\ci-report.mjs" $work $output $version
+        if ($LASTEXITCODE) { throw 'Incomplete or invalid Windows report' }
+    }
     @($zip, $setup) | ForEach-Object {
         (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($_)
     } | Set-Content -LiteralPath "$candidate\SHA256SUMS" -Encoding ASCII
