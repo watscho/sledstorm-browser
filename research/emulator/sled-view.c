@@ -298,9 +298,18 @@ static unsigned walk_ordering_table(unsigned head, unsigned *tail, enum ordering
   return packets;
 }
 
-/* Experimental native PAL world render. Build the original single-player
- * ordering table in an isolated interpreter pass and submit it to private VRAM. */
-static unsigned build_native_world(unsigned base_y, unsigned clear_start, unsigned clear_width,
+/* World and HUD builders restore the same live image before returning. Only private
+ * GPU work runs between them. The caller owns readiness for one presentation,
+ * independent of the earlier render_ram capture and the next PAL step. */
+static void save_live_ram(int *ready) {
+  if (*ready) return;
+  memcpy(hud_ram, psxM, sizeof(hud_ram));
+  *ready = 1;
+}
+
+/* Build the original single-player ordering table in an isolated interpreter
+ * pass and submit it to private VRAM. */
+static unsigned build_native_world(int *backup_ready, unsigned base_y, unsigned clear_start, unsigned clear_width,
                                    int match_solo, unsigned distance_boost, unsigned trim_cells) {
   if (!render_captured) return 0;
 #ifdef __EMSCRIPTEN__
@@ -309,7 +318,7 @@ static unsigned build_native_world(unsigned base_y, unsigned clear_start, unsign
   const unsigned gp = 0x800c1f18, view = 0x800e2cb0;
   const unsigned selected = view + seat * 0x224;
   psxRegisters saved = psxRegs;
-  memcpy(hud_ram, psxM, sizeof(hud_ram));
+  save_live_ram(backup_ready);
   memcpy(native_scratch, psxH, sizeof(render_scratch));
   sled_view_cache_save(0);
   memcpy(psxM, render_ram, sizeof(render_ram));
@@ -717,7 +726,7 @@ static void center_hud_popup(enum hud_popup popup) {
   }
 }
 
-static void build_local_hud(void) {
+static void build_local_hud(int *backup_ready) {
   const unsigned gp = 0x800c1f18;
   unsigned table = hud_packet_table(), context = ram32(0x800c3cb8), rank = ram32(gp + 0x1ff0);
   hud_count = hud_error = 0;
@@ -732,7 +741,7 @@ static void build_local_hud(void) {
    * private ordering table. No savestate LoadState/timer normalization occurs. */
   psxRegisters saved = psxRegs;
   sled_view_cache_save(0);
-  memcpy(hud_ram, psxM, sizeof(hud_ram));
+  save_live_ram(backup_ready);
   sled_view_transaction = 1;
   psxRegs.GPR.n.gp = gp; psxRegs.GPR.n.sp = 0x801ff000;
   psxRegs.CP0.n.SR &= ~1u;
@@ -785,6 +794,7 @@ static void draw_split_screen_hud(unsigned players) {
   if (gpu.screen.src_x || gpu.screen.src_y > 256 || (gpu.status & PSX_GPU_STATUS_RGB24)) return;
   struct psx_gpu saved = gpu;
   const unsigned local_seat = seat, base_y = saved.screen.src_y;
+  int backup_ready = 0;
   memcpy(private_vram, gpu.vram, VRAM_BYTES);
   gpu.vram = private_vram;
   sled_renderer_set_vram(private_vram);
@@ -801,7 +811,7 @@ static void draw_split_screen_hud(unsigned players) {
     if (height > 256 - y) height = 256 - y;
     if (width <= 0 || height <= 0) continue;
 
-    build_local_hud();
+    build_local_hud(&backup_ready);
     uint32_t env[8];
     memcpy(env, saved.ex_regs, sizeof(env));
     env[2] = 0xe2000000u;
@@ -1054,6 +1064,7 @@ void sled_view_present(void) {
   sled_renderer_set_vram(private_vram);
   replaying = 1;
   int base_y = -1;
+  int backup_ready = 0;
   unsigned world_drawn = 0;
   first_clip = last_clip = 0;
   if (((enabled & 4) || solo_render) && saved.screen.src_y <= 256) {
@@ -1070,11 +1081,12 @@ void sled_view_present(void) {
         sled_enhanced_begin(saved.vram, saved.screen.src_y);
     }
 #endif
-    world_drawn = build_native_world(saved.screen.src_y, 0, world_width, match_solo, distance_boost, trim_cells);
+    world_drawn = build_native_world(&backup_ready, saved.screen.src_y, 0, world_width,
+                                     match_solo, distance_boost, trim_cells);
 #ifdef __EMSCRIPTEN__
     if (native_passes) adjust_distance(world_drawn, distance_boost);
     if (!world_drawn && (match_solo || distance_boost) && native_passes)
-      world_drawn = build_native_world(saved.screen.src_y, 0, world_width, 0, 0, 0);
+      world_drawn = build_native_world(&backup_ready, saved.screen.src_y, 0, world_width, 0, 0, 0);
     if (world_drawn && wide_world && primitive_budget <= 0) {
       /* Even the stock range can exhaust the pool at 16:9. When adaptive
        * distance is enabled, shorten the next pass rather than redraw
@@ -1089,7 +1101,7 @@ void sled_view_present(void) {
        * the old screen edge stay whole. */
       wide_cull = 0;
       sled_enhanced_wide_clear_center();
-      world_drawn = build_native_world(saved.screen.src_y, SLED_WIDE_MARGIN, 512, 0, 0, 0);
+      world_drawn = build_native_world(&backup_ready, saved.screen.src_y, SLED_WIDE_MARGIN, 512, 0, 0, 0);
     }
 #endif
     if (world_drawn) {
@@ -1158,7 +1170,7 @@ void sled_view_present(void) {
     /* PAL queues its pause menu before the world pass. Keep it in the
      * ordering table and omit the ordinary racing HUD while paused. */
     if (!pause_view && ((enabled & 2) || solo_render)) {
-      if (!solo_render) build_local_hud();
+      if (!solo_render) build_local_hud(&backup_ready);
 #ifdef __EMSCRIPTEN__
       if (enhanced && hud_count) {
         hud_width = wide_world ? SLED_WIDE_WIDTH : 512;

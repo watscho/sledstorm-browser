@@ -2,7 +2,8 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -14,6 +15,15 @@ export const executableName = 'SledStormServer';
 export const applicationName = 'Sled Storm Server';
 
 const execFileAsync = promisify(execFile);
+
+export async function withBuildScratch(build, parent = tmpdir()) {
+  const directory = await mkdtemp(join(parent, 'sled-build-'));
+  try {
+    return await build(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
 
 export async function run(command, args, options = {}) {
   const { stdout } = await execFileAsync(command, args, { maxBuffer: 16 * 1024 * 1024, ...options });

@@ -1,11 +1,137 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkNetplayInvitation, prepareNetplay, driveRetroPad } from './retroarch-netplay.js';
+import { advancePalSteering, checkNetplayInvitation, prepareNetplay, driveRetroPad } from './retroarch-netplay.js';
+
+function palRace() {
+  const ram = new Uint8Array(new ArrayBuffer(0x200000 + 8), 8);
+  ram[0xd6980] = 1;
+  ram[0xd6a10] = 4;
+  ram[0xdb198] = 8;
+  ram.set([0x80, 0x5a], 0xec260);
+  ram.set([0, 0x80], 0xdac58);
+  for (let seat = 0; seat < 4; seat++) {
+    ram.set([0x41, 0x5a, [0xff, 0x7f, 0xdf, 0x7f][seat]], 0xec262 + 8 * seat);
+    ram.set([0, 0x41, 0xff], 0xdac5a + 8 * seat);
+    ram.set([1, 4, 2, 0, seat, 0, 0, 0, 0x93], 0xda9f8 + 20 * seat);
+  }
+  return ram;
+}
+
+test('a second rewind at release reads the restored PAL response and only advances seats 1–3', () => {
+  const ram = palRace(), checkpoint = ram.slice(), expected = ram.slice();
+  expected[0xdaa00] = 0x13;
+  expected[0xdaa14] = 0x93;
+  expected[0xdaa28] = 0x33;
+  for (let pass = 0; pass < 2; pass++) {
+    ram.set(checkpoint);
+    ram[0xdaa14] = 0x13;
+    advancePalSteering(ram);
+    assert.deepEqual(ram, expected);
+    ram[0xec26c] = 0xff;
+    advancePalSteering(ram);
+    assert.equal(ram[0xdaa14], 0x13);
+  }
+});
+
+test('invalid PAL state or fourth controller prevents every held-button write', () => {
+  const short = palRace().subarray(0, 64);
+  assert.doesNotThrow(() => advancePalSteering(short));
+  for (const address of [0xd6980, 0xd6a10, 0xc3ca0, 0xc34e0, 0xdb198,
+    0xec260, 0xdac59, 0xec27b, 0xdac73, 0xdaa34, 0xdaa38]) {
+    const ram = palRace();
+    ram[address] = ram[address] ? 0 : 1;
+    const before = ram.slice();
+    advancePalSteering(ram);
+    assert.deepEqual(ram, before, address.toString(16));
+  }
+});
 
 function storage() {
   const values = new Map();
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
 }
+
+function keyboardFixture(t, options = {}) {
+  const game = new EventTarget();
+  let modal = false, focused = true, wakes = 0;
+  const globals = {
+    window: new EventTarget(),
+    document: Object.assign(new EventTarget(), { hasFocus: () => focused, hidden: false,
+      querySelector: selector => selector === '#game' ? game : modal ? {} : null }),
+    navigator: { getGamepads: () => [] },
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => saved ? Object.defineProperty(globalThis, name, saved) : delete globalThis[name]);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+  }
+  const calls = [];
+  const module = {};
+  const drive = driveRetroPad({ Module: module, gameManager: { setKeyboardEnabled() {},
+    functions: { simulateInput: (...args) => calls.push(args) } }, elements: { parent: new EventTarget() } },
+  { keyMap: { ArrowLeft: 7, ArrowRight: 5 }, wakeInput: () => wakes++, ...options });
+  const key = (type, options = {}) => game.dispatchEvent(Object.assign(new Event(type), { code: 'ArrowLeft', ...options }));
+  return { module, drive, key, calls, wakes: () => wakes,
+    setModal: value => { modal = value; }, blur: () => { focused = false; window.dispatchEvent(new Event('blur')); } };
+}
+
+test('only changed, eligible game keys request an early poll without submitting a pad from the handler', t => {
+  const { drive, key, calls, wakes, setModal, blur } = keyboardFixture(t);
+  key('keydown', { metaKey: true });
+  key('keydown', { code: 'KeyX' });
+  key('keydown');
+  key('keydown', { repeat: true });
+  assert.equal(wakes(), 1);
+  assert.deepEqual(calls, []);
+  drive();
+  key('keyup');
+  key('keyup');
+  assert.equal(wakes(), 2);
+  drive();
+  assert.deepEqual(calls, [[0, 6, 1], [0, 6, 0]]);
+  setModal(true);
+  key('keydown');
+  setModal(false);
+  blur();
+  key('keyup');
+  assert.equal(wakes(), 2);
+});
+
+test('a short turn survives intervening callbacks only until the first unsent pad', t => {
+  let live = true;
+  let now = 500;
+  t.mock.method(performance, 'now', () => now);
+  const { module, drive, key, setModal, blur } = keyboardFixture(t, { bufferSteering: () => live });
+  const tap = (code = 'ArrowLeft') => { key('keydown', { code }); key('keyup', { code }); };
+  assert.equal(typeof module.sledReadSteering, 'function');
+  tap();
+  drive();
+  drive();
+  assert.equal(module.sledReadSteering(1), 64);
+  assert.equal(module.sledReadSteering(1), 0);
+  tap();
+  assert.equal(module.sledReadSteering(128), 0);
+  tap();
+  tap('ArrowRight');
+  assert.equal(module.sledReadSteering(0), 128);
+  tap();
+  now += 81;
+  assert.equal(module.sledReadSteering(0), 0);
+  tap();
+  live = false;
+  assert.equal(module.sledReadSteering(0), 0);
+  tap();
+  live = true;
+  assert.equal(module.sledReadSteering(0), 0);
+  tap();
+  setModal(true);
+  drive();
+  setModal(false);
+  assert.equal(module.sledReadSteering(0), 0);
+  tap();
+  blur();
+  assert.equal(module.sledReadSteering(0), 0);
+});
 
 test('a save dialog releases physical controller input and returns it after closing', () => {
   let modal = false;

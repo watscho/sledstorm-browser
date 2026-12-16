@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Sled Storm
+Comment=Play solo or host a local Sled Storm room
+Exec=sled-storm
+Icon=sled-storm
+Terminal=false
+Categories=Game;SportsGame;

@@ -34,6 +34,8 @@ export interface RuntimeHttpOptions extends RuntimeSession {
   /** Live room data can change while the local game origin remains open. */
   room?(): RuntimeSession | null;
   solo?(): RuntimeSession;
+  /** One local launch request may redeem one short-lived room link. */
+  consumeLaunch?(path: string): string | null;
   /** The limit on disc deliveries to guests, which the gateway marks (D94); the defaults are DELIVERY's. */
   delivery?: { active: number; waiting: number; idleMs: number };
 }
@@ -188,6 +190,16 @@ export async function startRuntimeHttp(options: RuntimeHttpOptions): Promise<Run
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.setHeader('Allow', 'GET, HEAD');
       return plain(response, 405, 'Method not allowed');
+    }
+
+    if (options.consumeLaunch && raw.startsWith('/join/')) {
+      const source = request.headers['sec-fetch-site'];
+      const local = request.method === 'GET' && request.headers[GATEWAY_MARK] === undefined
+        && (!source || source === 'none' || source === 'same-origin');
+      const link = local && options.consumeLaunch(raw);
+      if (!link) return plain(response, 404, 'Not found');
+      response.writeHead(303, { Location: link, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).end();
+      return;
     }
 
     const solo = raw === '/solo' || raw.startsWith('/solo/');

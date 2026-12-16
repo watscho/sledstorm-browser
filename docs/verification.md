@@ -2,10 +2,10 @@
 
 ## Current status
 
-**Sled Storm Server 1.4.0** ships a DMG, app ZIP and standalone SEA ZIP
-for Apple Silicon. The arm64 bundle declares macOS 15.0 based on the bundled `cloudflared`
-deployment target. Test coverage below applies to the environment and
-workflow listed.
+**Sled Storm Browser 1.5.0** provides [seven desktop downloads](README.md#download-and-launch)
+with a shared SHA256SUMS. The three local-only launchers use one pinned emulator core.
+See the [desktop release procedure](desktop-release.md) for what the checks cover.
+Earlier results below describe their original builds and environments.
 
 ## Release checklist
 

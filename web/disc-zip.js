@@ -225,10 +225,11 @@ async function locate(file, entry, directoryOffset) {
   return { from: entry.offset, start, end };
 }
 
-/** The entry's bytes as a file named `name`, read once and checked. A stored entry stays a slice of the
- *  archive; a deflated one is inflated into memory, and no more than its declared size is ever kept. */
-async function readEntry(file, entry, range, name) {
+/** Stored tracks stay slices. Collect the bounded CUE during its CRC check so
+ *  keeping the sheet after launch cannot pin the entire archive. */
+async function readEntry(file, entry, range, name, sheet = false) {
   const packed = file.slice(range.start, range.end);
+  const collect = sheet || entry.method === DEFLATED;
   const source = entry.method === DEFLATED ? packed.stream().pipeThrough(new DecompressionStream('deflate-raw')) : packed.stream();
   const reader = source.getReader();
   // A deflated entry's bytes: the part already handed to the blob store, then at most HELD_LIMIT more.
@@ -248,7 +249,7 @@ async function readEntry(file, entry, range, name) {
       length += step.value.length;
       if (length > entry.size) throw corrupt(entry.name);
       crc = crc32(step.value, crc);
-      if (entry.method !== DEFLATED) continue;
+      if (!collect) continue;
       parts.push(step.value);
       held += step.value.length;
       if (held >= HELD_LIMIT) [parts, held] = [[new Blob(parts)], 0];
@@ -258,7 +259,7 @@ async function readEntry(file, entry, range, name) {
     throw error;
   }
   if (length !== entry.size || crc !== entry.crc) throw corrupt(entry.name);
-  return new File(entry.method === DEFLATED ? parts : [packed], name);
+  return new File(collect ? parts : [packed], name);
 }
 
 /**
@@ -293,7 +294,7 @@ export async function readDiscZip(file, report = () => {}) {
   readable(cue);
   sheetRule(() => checkDiscSize([cue.size]), 'too-large');
   const cueRange = await locate(file, cue, end.offset);
-  const cueFile = await readEntry(file, cue, cueRange, cue.name.slice(folder.length));
+  const cueFile = await readEntry(file, cue, cueRange, cue.name.slice(folder.length), true);
   // Read as the page reads a chosen CUE (Blob.text) and the server a CUE in a folder: UTF-8.
   const text = await cueFile.text();
 
@@ -327,8 +328,8 @@ export async function readDiscZip(file, report = () => {}) {
 
 /**
  * A player's ZIP. The exact copy of the server's archive (`archive`: its size and every chunk's SHA-256,
- * D74) keeps its fast path: `{ archive: file }`, passed to the emulator as `/disc.zip` is and identified
- * by the session's info. Any other ZIP, or any ZIP when the room announces no archive, is read and
+ * D74) keeps its fast path: `{ archive: file }`, identified by the session's info and read as tracks
+ * at launch. Any other ZIP, or any ZIP when the room announces no archive, is read and
  * checked: `{ files }`, as `readDiscZip` gives them; its refusal is final, and no other source is tried.
  */
 export async function discFromZip(file, archive, report = () => {}) {

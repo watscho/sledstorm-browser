@@ -1289,6 +1289,9 @@ test('the packaged server hosts under local-only, and its gateway gives no disc 
     const source = await raw(host.gatewayPort, 'GET', '/disc-source.js', cookie);
     assert.equal(source.status, 200);
     assert.match(source.text, /export async function copyDisc/);
+    const pages = await raw(host.gatewayPort, 'GET', '/disc-pages.js', cookie);
+    assert.equal(pages.status, 200);
+    assert.match(pages.text, /export function packDiscPages/);
     const lobby = (await raw(host.gatewayPort, 'GET', '/', cookie)).text;
     assert.match(lobby, /name="disc-source"/);
     assert.match(lobby, /id="disc-files"[^>]*accept="\.cue,\.bin"/);

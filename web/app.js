@@ -1,11 +1,14 @@
 import { canonicalStateDigest, encodeState, decodeState, captureState, restoreCoreState } from './core-state.js';
 import { unlockPal } from './pal-profile.js';
 import { sessionDiscMode } from '/local-disc.js';
-import { offeredSources, initialSource, copyDisc, rememberCopy, restoreCopy, reopenCopy } from './disc-source.js';
+import {
+  offeredSources, initialSource, copyDisc, emulatorDisc, installDiscLoader, releaseDiscSources,
+  rememberCopy, restoreCopy, reopenCopy,
+} from './disc-source.js';
 import { parseInvitation, invitationUrl, onlineInvitationUrl } from './invitation.js';
 import { invitationVersion, roomIdentity } from './room-identity.js';
 import { loadInRoom, takeRejoin } from './room-restore.js';
-import { checkNetplayInvitation, prepareNetplay, driveRetroPad } from './retroarch-netplay.js';
+import { advancePalSteering, checkNetplayInvitation, prepareNetplay, driveRetroPad } from './retroarch-netplay.js';
 import { enableSessionDisplay, loadDisplayShaders } from './display.js';
 import { openSoloSave, takeLoadRequest, trackSoloSave } from './solo-save.js';
 import { initLobby } from './lobby-ui.js';
@@ -40,7 +43,6 @@ const gameDataDialog = document.querySelector('#game-data-dialog');
 const gameDataDialogStatus = document.querySelector('#game-data-dialog-status');
 const gameDataDialogActions = [...gameDataDialog.querySelectorAll('button[data-source]')];
 const quickTunnel = location.hostname.endsWith('.trycloudflare.com');
-let discardGameData;
 // Where a Quick Tunnel's download is saved as a ZIP, chosen in the game data dialog (D91).
 let zipDestination;
 let biosUrl;
@@ -73,7 +75,7 @@ try {
   }
 } catch (error) { invitationError = error; showStatus(error.message); }
 const dedicatedWorker = location.origin === 'http://127.0.0.1:8000' && window.sledDedicatedWorker;
-const packaged = document.documentElement.dataset.launcher === 'mac';
+const packaged = ['mac', 'windows', 'linux'].includes(document.documentElement.dataset.launcher);
 const local = location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname);
 const mode = launchMode({ packaged, local, pathname: location.pathname, invitationVersion: invitation?.v, worker: dedicatedWorker });
 const solo = mode === 'solo';
@@ -230,8 +232,7 @@ function describeCopy(kind) {
   else if (copy && !copy.files) state = { status: 'access', text: `Press ${launchWord()} to allow access to ${what} again.` };
   else if (copy?.disc) state = {
     status: 'ready', text: `${chosenName(copy.files)} · checked.`,
-    // A deflated ZIP keeps the disc's size in the browser's blob store while the game runs (D86, D90).
-    note: copy.disc.held > 0 ? `This ZIP is compressed: the browser keeps about ${Math.ceil(copy.disc.held / 1e6)} MB of it in memory while the game runs. Your CUE and BIN files, or an uncompressed ZIP such as the game data saved from a host, avoid that.` : '',
+    note: copy.disc.held > 0 ? `Unpacking this ZIP needs about ${Math.ceil(copy.disc.held / 1e6)} MB of temporary storage until the game starts. Your CUE and BIN files or an uncompressed ZIP from a host avoid this extra step.` : '',
   };
   else if (copy?.check) state = { status: 'checking', text: `Checking ${what}…` };
   else if (copy) state = { status: 'ready', text: `${chosenName(copy.files)} from your last game.` };
@@ -409,46 +410,46 @@ if (pendingLoadId) {
     }
   }).catch(() => {});
 }
-async function sharedDiscFile(info, keep, { report = showStatus, signal, downloadComplete } = {}) {
-  if (solo) {
-    const response = await fetch('/solo/disc.zip', { cache: 'no-store' });
+async function sharedEmulatorDisc(info, keep, { report = showStatus, signal, downloadComplete } = {}) {
+  if (solo || dedicatedWorker) {
+    const response = await fetch(solo ? '/solo/disc.zip' : '/disc.zip', { cache: 'no-store' });
     if (!response.ok) throw new Error('The game folder is unavailable. Choose game files or a ZIP to play.');
-    return new File([await response.blob()], 'disc.zip');
+    return { config: await emulatorDisc({ archive: await response.blob() }, report) };
   }
   const fingerprint = info.disc;
   const url = '/disc.zip';
   // Each Quick Tunnel hostname has its own storage that later tunnels cannot clear.
   const cacheAllowed = fingerprint && !quickTunnel;
   if (keep && cacheAllowed) askToKeepStorage();
-  let cache;
+  let cache, cached;
   if (cacheAllowed) try {
     cache = await window.caches.open('sledstorm-disc-v1');
     const saved = await cache.match(url);
     if (saved?.headers.get('x-sledstorm-disc') === fingerprint) {
       report('Reading cached game data…');
-      const blob = await saved.blob();
-      signal?.throwIfAborted();
-      if (blob.size > 0) {
-        if (!keep) discardGameData = async () => {
-          const current = await cache.match(url);
-          if (current?.headers.get('x-sledstorm-disc') === fingerprint) await cache.delete(url);
-        };
-        return new File([blob], 'disc.zip');
-      }
+      cached = await saved.blob();
     }
   } catch {
     // Private browsing or cleared storage can make the cached copy unavailable.
+  }
+  signal?.throwIfAborted();
+  if (cached?.size) {
+    downloadComplete?.();
+    const discard = async () => {
+      const current = await cache.match(url);
+      if (current?.headers.get('x-sledstorm-disc') === fingerprint) await cache.delete(url);
+    };
+    const config = await emulatorDisc({ archive: cached, discard }, report);
+    return { config, discard: keep ? undefined : discard };
   }
 
   // "Download from server": the server's chunks, each checked before it counts and kept as a part in this origin's
   // private file system, so a reload fetches only what is missing; the whole /disc.zip where the server has no
   // chunk routes (D96 to D98).
-  signal?.throwIfAborted();
   const { file, discard } = await downloadDisc(info, { report, signal });
   downloadComplete?.();
-  // The parts are a staging area: they go once the emulator holds the disc, whatever is kept below (D99).
-  const earlier = discardGameData;
-  discardGameData = earlier ? async () => { try { await earlier(); } finally { await discard(); } } : discard;
+  // Check before writing the browser cache or the player's chosen ZIP destination.
+  const config = await emulatorDisc({ archive: file, discard }, report);
   if (keep && zipDestination) {
     report('Saving game data…');
     let saved = false;
@@ -474,7 +475,7 @@ async function sharedDiscFile(info, keep, { report = showStatus, signal, downloa
       gameDataNotice = unsavedGameDataNotice('browser', error);
     }
   }
-  return file;
+  return { config, discard };
 }
 
 async function downloadForJoin(info, keep) {
@@ -500,7 +501,7 @@ async function downloadForJoin(info, keep) {
   report('Preparing download…');
   cancelDownload.focus({ preventScroll: true });
   try {
-    return await sharedDiscFile(info, keep, {
+    return await sharedEmulatorDisc(info, keep, {
       signal: controller.signal,
       report(text, percent) { if (!controller.signal.aborted) report(text, percent); },
       downloadComplete() { cancelDownload.disabled = true; },
@@ -569,7 +570,7 @@ async function startGame(loadRequest) {
   };
   const image = document.querySelector('#image').value;
   let widescreen = document.querySelector('#aspect').value === 'wide';
-  let discFiles, discArchive;
+  let discConfig, discardGameData;
   const renderEnhanced = !dedicatedWorker && document.querySelector('#enhanced-render').checked;
   const drawDistanceInput = document.querySelector('#draw-distance');
   const drawDistance = drawDistanceInput.disabled || dedicatedWorker ? 0 : Number(drawDistanceInput.value);
@@ -594,14 +595,11 @@ async function startGame(loadRequest) {
       showStatus('Checking the invitation…');
       await checkNetplayInvitation(invitation);
     }
-    // The exact copy of the room's archive goes to the emulator as /disc.zip does, with the session info's
-    // identity (D74); any other disc is handed over as separate files, identified and checked (D89).
+    // An exact copy uses the session identity (D74). Other copies are identified locally (D89).
     const disc = source === 'request' ? await copyDisc(files, browserDiscInfo(launchInfo), showStatus)
       : copy ? await checkCopy(source, copy, launchInfo) : null;
     // Under local-only the page never asks for the server's disc (DATA-01).
     if (!disc && launchInfo.discMode !== 'shared') throw new Error(`Choose your game files or a saved ZIP to ${invitation ? 'join' : 'start'}.`);
-    if (disc?.archive) discArchive = disc.archive;
-    else if (disc) discFiles = disc.files;
     if (disc) Object.assign(launchInfo, { disc: disc.disc, pal: disc.pal });
     if (loadRequest && (loadRequest.disc !== launchInfo.disc || loadRequest.core !== launchInfo.core))
       throw new Error('The saved game no longer matches this disc or emulator.');
@@ -609,11 +607,6 @@ async function startGame(loadRequest) {
     if (roomOptions.progress === 'all' && !launchInfo.pal) throw new Error('The unlock preset requires the verified PAL SLES-02194 disc. Select Original progression.');
     if (roomOptions.camera && !launchInfo.pal) throw new Error('Separate camera hooks require the verified PAL SLES-02194 disc.');
     if (!launchInfo.pal && !lab) widescreen = false;
-    if (solo && !disc) {
-      showStatus('Reading game files…');
-      try { discArchive = await sharedDiscFile(launchInfo, keep); }
-      catch (error) { lobby.showDiscChoice(); throw error; }
-    }
     shaders = dedicatedWorker ? {} : await loadDisplayShaders();
     const accelerated = (solo || (retroArch && launchInfo.dedicated)) && hardwareRendererAvailable && renderEnhanced
       && new URLSearchParams(location.search).get('renderer') !== 'software';
@@ -621,14 +614,23 @@ async function startGame(loadRequest) {
       try { ({ enableHardwarePreview } = await import('./hardware-preview.js')); }
       catch { if (hardwarePreview) showActionNotice('WebGL2 preview files are unavailable. Using the software renderer.'); }
     }
-    if (invitation && !disc) {
-      discArchive = await downloadForJoin(launchInfo, keep);
-      if (!discArchive) {
-        launch.disabled = changeGameData.disabled = false;
-        lobby.showDiscChoice();
-        showStatus('Download cancelled. Choose how to load the game files.');
-        return;
+    try {
+      if (disc) discConfig = await emulatorDisc(disc, showStatus);
+      else {
+        showStatus('Reading game files…');
+        const shared = invitation ? await downloadForJoin(launchInfo, keep) : await sharedEmulatorDisc(launchInfo, keep);
+        if (!shared) {
+          launch.disabled = changeGameData.disabled = false;
+          lobby.showDiscChoice();
+          showStatus('Download cancelled. Choose how to load the game files.');
+          return;
+        }
+        discConfig = shared.config;
+        discardGameData = shared.discard;
       }
+    } catch (error) {
+      if (!dedicatedWorker) lobby.showDiscChoice();
+      throw error;
     }
     if (canSaveSolo || (canManageSaves && retroArch && launchInfo.serverRoom)) {
       try {
@@ -646,9 +648,7 @@ async function startGame(loadRequest) {
   Object.assign(window, {
     EJS_player: '#game',
     EJS_core: 'pcsx_rearmed',
-    EJS_gameName: discFiles ? discFiles[0].name : 'Sled Storm Europe',
-    EJS_gameUrl: discFiles ? discFiles[0].data : discArchive ?? '/disc.zip',
-    EJS_externalFiles: discFiles ? Object.fromEntries(discFiles.slice(1).map(file => ['/' + file.name, file.data])) : {},
+    ...discConfig,
     EJS_pathtodata: '/emulator/',
     EJS_biosUrl: biosUrl || '',
     EJS_disableCue: true,
@@ -668,6 +668,7 @@ async function startGame(loadRequest) {
     },
     EJS_Buttons: Object.fromEntries(['playPause', 'play', 'pause', 'restart', 'saveState', 'loadState', 'cheat', 'settings', 'saveSavFiles', 'loadSavFiles', 'quickSave', 'quickLoad', 'contextMenu', 'gamepad'].map(key => [key, false])),
     EJS_ready: () => {
+      installDiscLoader(window.EJS_GameManager.prototype, discConfig.EJS_externalFiles);
       const originalConfig = window.EJS_GameManager.prototype.getRetroArchCfg;
       // The WebAudio driver handles a full queue between emulator steps.
       // OpenAL can suspend a step while the core is still preparing a frame.
@@ -719,6 +720,7 @@ async function startGame(loadRequest) {
       };
     },
     EJS_onGameStart: () => {
+      releaseDiscSources(discConfig.EJS_externalFiles, copies);
       const module = window.EJS_emulator.Module;
       module.sledEnhancedGraphics = renderEnhanced;
       window.EJS_emulator.Module.sledWidescreen = !dedicatedWorker && widescreen;
@@ -814,17 +816,7 @@ async function startGame(loadRequest) {
       }
     },
   });
-  showStatus(invitation && discArchive ? 'Starting emulator…' : 'Loading emulator and disc…');
-  if (!discFiles && !discArchive) {
-    try {
-      window.EJS_gameUrl = dedicatedWorker ? '/disc.zip' : await sharedDiscFile(launchInfo, keep);
-    } catch (error) {
-      if (retroArch) netplayFailed(error.message);
-      else showStatus(error.message);
-      return;
-    }
-    showStatus('Starting emulator…');
-  }
+  showStatus('Starting emulator…');
   lobby.start();
   game.classList.add('active');
   game.classList.toggle('race-widescreen', widescreen);
@@ -909,7 +901,8 @@ async function invitationSettings(bios) {
     history.replaceState(null, '', invitationUrl(location.href, '/', room, roomOptions));
     lobby.invitationChanged();
     sharedRoom = room;
-    document.querySelector('#copy-invite').hidden = false;
+    document.querySelector('#copy-invite').hidden = ['windows', 'linux'].includes(document.documentElement.dataset.launcher) ||
+      document.documentElement.dataset.localOnly === 'true';
   };
   return { identity, shareInvitation };
 }
@@ -957,11 +950,12 @@ function isMultiplayerRace(module) {
   return ram.getUint32(0xd6980, true) === 1 && players >= 2 && players <= 4;
 }
 
-function isLiveMultiplayerRace(module) {
+function isLiveMultiplayerRace(module, players) {
   if (!isMultiplayerRace(module)) return false;
   const ram = new DataView(module.HEAPU8.buffer, module._sled_ram_pointer(), 0x200000);
   // The first racer's PAL race clock starts after the countdown.
-  return !ram.getUint32(0xc3ca0, true) && !ram.getUint32(0xc34e0, true) && ram.getInt32(0xdb198, true) > 0;
+  return (!players || ram.getUint32(0xd6a10, true) === players) &&
+    !ram.getUint32(0xc3ca0, true) && !ram.getUint32(0xc34e0, true) && ram.getInt32(0xdb198, true) > 0;
 }
 
 function startRetroArchRoom() {
@@ -970,7 +964,15 @@ function startRetroArchRoom() {
   const { slot } = retroRoom;
   if (controllerSlots.hidden) renderControllerSlots({ seats: [] }, slot);
   module.sledDedicatedClient = launchInfo.dedicated && !dedicatedWorker;
-  const drive = dedicatedWorker ? () => {} : driveRetroPad(emulator, lobby.inputOptions());
+  const advanceSteering = launchInfo.pal && launchInfo.dedicated;
+  const liveSteering = () => isLiveMultiplayerRace(module, 4);
+  let ready = false;
+  if (advanceSteering && dedicatedWorker) module.sledCanBufferSteering = liveSteering;
+  const drive = dedicatedWorker ? () => {} : driveRetroPad(emulator, {
+    ...lobby.inputOptions(), wakeInput: () => module.sledWakeNetplay?.(),
+    bufferSteering: advanceSteering ? () => ready && !retroRoom.failed && !module.sledCatchup &&
+      !module.sledReplayPending && liveSteering() : undefined,
+  });
   // Asset and HUD hooks affect the emulated console. The headless runtime
   // applies the same hooks as every player while skipping local rendering.
   const view = roomViewFlags(roomOptions, { mode, worker: Boolean(dedicatedWorker) });
@@ -983,7 +985,6 @@ function startRetroArchRoom() {
     20_000,
   );
   if (!dedicatedWorker) showStatus(invitation ? 'Synchronizing with the room…' : 'Starting game…');
-  let ready = false;
   let stalledSince = null;
   let behindSince = null;
   let behindFloor = 0;
@@ -993,6 +994,10 @@ function startRetroArchRoom() {
   let waiting = false;
   let reportedRace = false;
   const catchupBacklog = 12;
+  if (module.sledDedicatedClient && launchInfo.pal && !quickTunnel) {
+    module.sledCanWake = () => ready && !retroRoom.failed && !module._sled_netplay_status(3) &&
+      !module._sled_netplay_status(4) && isLiveMultiplayerRace(module);
+  }
   if (dedicatedWorker && launchInfo.pal) module.sledCanRetainSteering = () => isLiveMultiplayerRace(module);
   if (module.sledDedicatedClient && launchInfo.pal && quickTunnel) {
     let confirmedThrough, confirmedAt, pacedBudget;
@@ -1033,7 +1038,11 @@ function startRetroArchRoom() {
     return true;
   };
   module.sledCoreBefore = () => {
-    if (roomOptions.progress === 'all') unlockPal(new Uint8Array(module.HEAPU8.buffer, module._sled_ram_pointer(), 0x200000));
+    if (advanceSteering || roomOptions.progress === 'all') {
+      const ram = new Uint8Array(module.HEAPU8.buffer, module._sled_ram_pointer(), 0x200000);
+      if (roomOptions.progress === 'all') unlockPal(ram);
+      if (advanceSteering) advancePalSteering(ram);
+    }
     return true;
   };
   module.sledAfterFrame = () => {

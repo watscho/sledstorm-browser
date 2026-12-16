@@ -1,0 +1,185 @@
+name: Desktop release draft
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+env:
+  SLED_DESKTOP_RELEASE: '1'
+
+jobs:
+  prepare:
+    if: >-
+      (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.deleted == false)) &&
+      github.event.repository.private == false && github.event.repository.fork == false &&
+      github.repository == 'watscho/sledstorm-browser' && github.repository_id == '1448534235' &&
+      github.actor == 'watscho' && github.triggering_actor == 'watscho' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      draft: ${{ steps.prepare.outputs.draft }}
+    steps:
+      - name: Check the owner and live repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $GITHUB_REF == refs/heads/main && $GITHUB_ACTOR == watscho && $GITHUB_TRIGGERING_ACTOR == watscho ]]
+          gh api repos/watscho/sledstorm-browser | jq -e '
+            .id == 1448534235 and .full_name == "watscho/sledstorm-browser" and .visibility == "public" and .fork == false'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/tools/
+      - name: Check release guards and platform manifests
+        run: |
+          python3 -B packaging/release/test_release.py
+          node --test server/test/desktop-release.test.mjs
+      - name: Prepare unpublished release
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B packaging/release/release.py prepare
+
+  macos:
+    needs: prepare
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      hashes: ${{ steps.upload.outputs.hashes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/tools/
+      - name: Verify the shared emulator, renderer and license files
+        run: node packaging/release/inputs.mjs
+      - name: Package and verify signed app, mounted image and standalone SEA
+        id: build
+        run: |
+          set -euo pipefail
+          [[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_ARCH == ARM64 && $(uname -m) == arm64 ]]
+          npm ci --prefix server --ignore-scripts --no-audit --no-fund
+          node server/node_modules/typescript/bin/tsc -p server/tsconfig.json
+          node server/scripts/macos-release.mjs --all
+          app="dist/macos/Sled Storm Server.app/Contents"
+          test ! -e "$app/Resources/bin/cloudflared"
+          test "$("$app/Helpers/SledStormServer" --version)" = "$(cat VERSION)"
+          SLED_SERVER_HOME="$RUNNER_TEMP/mac-check" "$app/Helpers/SledStormServer" self-test | jq -e '.ok == true and .sea == true'
+          echo "sums=$(shasum -a 256 dist/macos/SHA256SUMS.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Verify macos receipts and draft uploads
+        id: upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.prepare.outputs.draft }}
+          SUMS_SHA256: ${{ steps.build.outputs.sums }}
+        run: python3 -I -B packaging/release/release.py macos
+
+  windows:
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      hashes: ${{ steps.upload.outputs.hashes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/tools/
+      - name: Verify the shared emulator, renderer and license files
+        run: node packaging/release/inputs.mjs
+      - name: Build and verify Windows Portable and Setup with four Edge profiles
+        id: build
+        shell: powershell
+        run: .\packaging\windows\Build.ps1 -Hosted
+      - name: Verify windows receipts and draft uploads
+        id: upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.prepare.outputs.draft }}
+          REPORT_SHA256: ${{ steps.build.outputs.report_sha256 }}
+          SUMS_SHA256: ${{ steps.build.outputs.sums }}
+        run: python -I -B packaging/release/release.py windows
+
+  linux:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      hashes: ${{ steps.upload.outputs.hashes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/tools/
+      - name: Verify the shared emulator, renderer and license files
+        run: node packaging/release/inputs.mjs
+      - name: Install packaging and GTK test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools desktop-file-utils xvfb xauth python3-gi gir1.2-gtk-3.0
+      - name: Qualify AppImage and DEB with four Chrome profiles
+        id: build
+        run: bash packaging/linux/build.sh
+      - name: Verify linux receipts and draft uploads
+        id: upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.prepare.outputs.draft }}
+          SUMS_SHA256: ${{ steps.build.outputs.sums }}
+        run: python3 -I -B packaging/release/release.py linux
+
+  verify:
+    needs: [prepare, macos, windows, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/tools/
+      - name: Verify all seven packages and attach the common checksum file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.prepare.outputs.draft }}
+          MACOS_HASHES: ${{ needs.macos.outputs.hashes }}
+          WINDOWS_HASHES: ${{ needs.windows.outputs.hashes }}
+          LINUX_HASHES: ${{ needs.linux.outputs.hashes }}
+        run: python3 -I -B packaging/release/release.py finish

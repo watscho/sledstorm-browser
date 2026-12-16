@@ -69,9 +69,10 @@ Where available, origin-private files and IndexedDB hold the parts under
 a Web Lock. The client checks the completed archive and refetches a
 corrupt part. Cancelling a join aborts the active requests and releases
 the lock while keeping completed parts on disk. A new tunnel hostname
-gets fresh browser storage. Exact
-portable ZIPs take the archive fast path, and other compatible ZIPs are
-validated as individual disc entries. These checks precede emulation.
+gets fresh browser storage. Exact portable ZIPs use the room's disc identity.
+At launch the page reads each disc archive as a CUE and its tracks, including
+on the dedicated host. It checks sizes and CRCs and hands stored tracks to
+EmulatorJS as Blob slices. The large disc never enters the core extractor.
 
 ## Cameras, progression and technical settings
 

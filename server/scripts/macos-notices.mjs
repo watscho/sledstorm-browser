@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { readJson, repoRoot, run, sha256File } from './lib.mjs';
+import { desktopLicenses, desktopMode } from './stage-resources.mjs';
 
 const exec = promisify(execFile);
 const cache = join(repoRoot, '.cache', 'p6-notices');
@@ -60,10 +61,19 @@ async function chromiumCredits(pin) {
   throw new Error('The pinned Chromium credits resource did not match.');
 }
 
+export async function lockedNotice(file, expected) {
+  if (await sha256File(file) !== expected) throw new Error('Checksum mismatch for shared license ' + file);
+  return file;
+}
+
 export async function stageMacosNotices(resources, manifest) {
   const { texts, chromiumCredits: credits } = await readJson(lockFile);
-  const paths = [texts['Node-LICENSE.txt'].url, texts['cloudflared-LICENSE.txt'].url, texts['Chromium-LICENSE.txt'].url];
-  const pins = [`/v${manifest.node.version}/`, `/${manifest.cloudflared.version}/`, `/${manifest.chromium.commit}/`];
+  const paths = [texts['Node-LICENSE.txt'].url, texts['Chromium-LICENSE.txt'].url];
+  const pins = [`/v${manifest.node.version}/`, `/${manifest.chromium.commit}/`];
+  if (manifest.cloudflared) {
+    paths.push(texts['cloudflared-LICENSE.txt'].url);
+    pins.push(`/${manifest.cloudflared.version}/`);
+  } else delete texts['cloudflared-LICENSE.txt'];
   if (paths.some((url, index) => !url.includes(pins[index])) || manifest.chromium.commit !== credits.chromiumCommit) {
     throw new Error('Update the notice pins for the bundled runtime versions.');
   }
@@ -71,7 +81,11 @@ export async function stageMacosNotices(resources, manifest) {
   await mkdir(directory);
   await mkdir(cache, { recursive: true });
   const sources = Object.fromEntries(Object.entries(localNotices).map(([name, source]) => [name, join(repoRoot, source)]));
-  for (const [name, pin] of Object.entries(texts)) sources[name] = await downloadNotice(name, pin.url, pin.sha256);
+  for (const [name, pin] of Object.entries(texts)) {
+    sources[name] = desktopMode() && desktopLicenses.includes(name)
+      ? await lockedNotice(join(repoRoot, 'inputs', 'licenses', name), pin.sha256)
+      : await downloadNotice(name, pin.url, pin.sha256);
+  }
   sources[creditsName] = await chromiumCredits(credits);
   sources['EmulatorJS-LICENSE.txt'] = join(resources, 'emulator', 'emulatorjs', 'LICENSE');
   for (const [name, source] of Object.entries(sources)) await copyFile(source, join(directory, name));

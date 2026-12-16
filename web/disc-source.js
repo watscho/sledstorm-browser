@@ -1,4 +1,6 @@
 import { identifyDisc } from './disc-identity.js';
+import { packDiscPages } from './disc-pages.js';
+import { readDiscZip } from './disc-zip.js';
 import { chosenDisc } from './local-disc.js';
 
 // Where a player's disc comes from (brief §11.2, D87): their own CUE and BIN files, a ZIP they saved,
@@ -30,7 +32,7 @@ export function checkRoomDisc(info, disc) {
     throw new Error('These game files are not the disc this room plays. Use the host\'s CUE and BIN files under the same names, or a ZIP of them.');
 }
 
-/** What a chosen disc keeps in the browser's blob store while the game runs (D86, D90). */
+/** What a chosen disc keeps in the browser's blob store during launch (D86, D90). */
 export const heldBytes = files => files.reduce((sum, file) => sum + (file.held ?? 0), 0);
 
 /**
@@ -46,6 +48,112 @@ export async function copyDisc(list, info, report = () => {}) {
   const { disc, pal } = await identifyDisc(chosen.files, report);
   checkRoomDisc(info, disc);
   return { files: chosen.files, disc, pal, held: heldBytes(chosen.files) };
+}
+
+// Keep the full disc out of EmulatorJS's extraction worker. For a stored ZIP
+// the reader checks CRCs in a stream and returns slices of the original Blob.
+export async function emulatorDisc({ files, archive, discard }, report) {
+  // Only completed downloads and browser cache entries have a cleanup callback.
+  // An invalid disc never reaches the emulator's onGameStart cleanup.
+  if (!files) {
+    try { files = await readDiscZip(archive, report); }
+    catch (error) {
+      try { await discard?.(); } catch { /* Preserve the archive error. */ }
+      throw error;
+    }
+  }
+  const [cue, ...tracks] = files;
+  return {
+    EJS_gameName: cue.name,
+    EJS_gameUrl: cue.data,
+    EJS_externalFiles: Object.fromEntries(tracks.map(track => ['/' + track.name, track.data])),
+  };
+}
+
+// MEMFS takes the logical length from usedBytes, even for SEEK_END and stat.
+// Change only this node's read operation. A write, resize or direct access to
+// contents restores normal storage. Streams already opened keep their old ops.
+function usePages(node, pages) {
+  const original = node.stream_ops;
+  function restore(value) {
+    Object.defineProperty(node, 'contents', { value, writable: true, enumerable: true, configurable: true });
+    node.stream_ops = original;
+    pages = null;
+  }
+  Object.defineProperty(node, 'contents', {
+    configurable: true, enumerable: true,
+    get() {
+      const bytes = new Uint8Array(node.usedBytes);
+      pages.read(bytes, 0, bytes.length, 0);
+      restore(bytes);
+      return bytes;
+    },
+    set: restore,
+  });
+  node.stream_ops = {
+    ...original,
+    read(stream, buffer, offset, length, position) {
+      if (!pages) return original.read(stream, buffer, offset, length, position);
+      return pages.read(buffer, offset, length, position);
+    },
+  };
+}
+
+function storeTrack(fs, path, bytes) {
+  fs.writeFile(path, bytes, { canOwn: true });
+  // The pinned core uses MEMFS at the root. Only adapt its ordinary file
+  // operations and a plain, owned buffer. The successful write stands if
+  // inspection is unsupported or the extra packing allocation fails.
+  let node, pages;
+  try {
+    const root = fs.root;
+    const ops = root?.mount?.type?.ops_table?.file?.stream;
+    if (typeof ops?.read !== 'function') return;
+    node = fs.lookupPath(path).node;
+    if (node?.mount !== root.mount || node.parent !== root || node.usedBytes !== bytes.length) return;
+    const stream = Object.getOwnPropertyDescriptor(node, 'stream_ops');
+    const contents = Object.getOwnPropertyDescriptor(node, 'contents');
+    if (!stream?.writable || stream.value !== ops || !contents?.writable || !contents.configurable ||
+        !(contents.value instanceof Uint8Array) || contents.value.buffer !== bytes.buffer ||
+        contents.value.byteOffset !== bytes.byteOffset || contents.value.length !== bytes.length) return;
+    pages = packDiscPages(bytes);
+  } catch {
+    return;
+  }
+  if (pages) usePages(node, pages);
+}
+
+// EmulatorJS normally copies each Blob into an array and MEMFS copies that array
+// again. Only hand off buffers we read ourselves for this disc's root tracks.
+export function installDiscLoader(prototype, tracks) {
+  const load = prototype.loadExternalFiles;
+  // The validated CUE decides which files are tracks, regardless of suffix.
+  // Remember just the paths so this hook cannot keep the source Blobs alive.
+  const paths = new Set(Object.keys(tracks));
+  prototype.loadExternalFiles = async function (...args) {
+    if (this.EJS.config.externalFiles !== tracks) return load.apply(this, args);
+    const entries = Object.entries(tracks);
+    if (!entries.length || entries.length !== paths.size ||
+        !entries.every(([path, file]) => paths.has(path) && /^\/[^/\\]+$/.test(path) && file instanceof Blob))
+      return load.apply(this, args);
+    try {
+      for (const [path, file] of entries) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        storeTrack(this.FS, path, bytes);
+      }
+    } catch (error) {
+      this.EJS.startGameError('Could not load the disc. Reload and check your game files.');
+      throw error;
+    }
+  };
+}
+
+// Called only after startup. The manager and the launcher share the external
+// file map. Settled lobby checks can also retain all inflated entries. The
+// save/load callback keeps the original selection separately.
+export function releaseDiscSources(tracks, copies) {
+  for (const path of Object.keys(tracks)) delete tracks[path];
+  copies.files = copies.zip = null;
 }
 
 // A copy chosen through the browser's picker is remembered for this address by its handles and the

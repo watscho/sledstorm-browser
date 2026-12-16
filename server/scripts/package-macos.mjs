@@ -3,18 +3,19 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSea, bundleIdentifier } from './build-sea.mjs';
-import { applicationName, distRoot, executableName, repoRoot, run } from './lib.mjs';
+import { applicationName, distRoot, executableName, repoRoot, run, withBuildScratch } from './lib.mjs';
 import { macosMinimum } from './macos-minimum.mjs';
 import { stageMacosNotices } from './macos-notices.mjs';
-import { bundleCopy } from './stage-resources.mjs';
+import { bundleCopy, checkDesktopResources, desktopMode } from './stage-resources.mjs';
 
 export const applicationIcon = 'AppIcon.icns';
 
 export async function packageMacos({ candidate = false } = {}) {
   if (process.platform !== 'darwin') throw new Error('The macOS application bundle is assembled on macOS.');
   const sea = await buildSea({ candidate });
-  if (candidate && (!sea.manifest.chromium || !sea.manifest.cloudflared || !sea.manifest.emulator)) {
-    throw new Error('A candidate requires the pinned Chromium, cloudflared and prepared emulator.');
+  if (desktopMode()) checkDesktopResources(sea.manifest);
+  if (candidate && (!sea.manifest.chromium || (!desktopMode() && !sea.manifest.cloudflared) || !sea.manifest.emulator)) {
+    throw new Error('Missing required candidate runtime resources.');
   }
 
   const application = join(distRoot, 'macos', `${applicationName}.app`);
@@ -27,9 +28,9 @@ export async function packageMacos({ candidate = false } = {}) {
   // The browser inside the resources is an application bundle of its own; its links must stay relative.
   const resources = join(contents, 'Resources');
   const packaging = join(repoRoot, 'packaging', 'macos');
-  await run('/usr/bin/xcrun', ['swiftc', '-parse-as-library', '-target', 'arm64-apple-macos15.0', '-O',
-    '-module-cache-path', join(distRoot, 'swift-module-cache'),
-    join(packaging, 'ServerWindow.swift'), '-o', join(contents, 'MacOS', executableName)]);
+  await withBuildScratch(cache => run('/usr/bin/xcrun', ['swiftc', '-parse-as-library',
+    '-target', 'arm64-apple-macos15.0', '-O', '-module-cache-path', cache,
+    join(packaging, 'ServerWindow.swift'), '-o', join(contents, 'MacOS', executableName)]));
   await cp(sea.resources, resources, bundleCopy);
   await cp(join(packaging, applicationIcon), join(resources, applicationIcon));
   const minimumSystem = await macosMinimum(contents);

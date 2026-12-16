@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { access, link, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -9,11 +9,90 @@ import { applicationName, distRoot, executableName, readJson, repoRoot, run, ser
 import { macosMinimum } from './macos-minimum.mjs';
 import { packagedCodeHashes, signingIdentity, signMacosApp, verifyMacosSigning } from './macos-signing.mjs';
 import { applicationIcon, packageMacos } from './package-macos.mjs';
-import { HARDWARE_RENDERER_FILE, PANEL_FILES, RELEASE_WEB_FILES } from './stage-resources.mjs';
+import { checkDesktopResources, checkNativePatches, desktopMode, HARDWARE_RENDERER_FILE, PANEL_FILES, RELEASE_WEB_FILES } from './stage-resources.mjs';
 
 const exec = promisify(execFile);
 const appName = `${applicationName}.app`;
 const digest = /^[0-9a-f]{64}$/;
+
+// Only unsigned archive names emitted by this builder. Signing inputs rotate
+// separately from full releases, and a DMG-only build must respect SHA256SUMS.
+const archivePattern = /^Sled-Storm-Server-(\d+\.\d+\.\d+)-(macos-arm64(?:-preview)?\.(?:dmg|zip)|sea-macos-arm64\.zip)$/;
+const archiveFormat = suffix => suffix.endsWith('.dmg') ? 'dmg' : suffix;
+
+async function fileInfo(file) {
+  return lstat(file).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+}
+
+async function releaseFiles(directory) {
+  const file = join(directory, 'SHA256SUMS.txt');
+  const info = await fileInfo(file);
+  if (!info) return new Set();
+  if (!info.isFile()) throw new Error('Expected a regular release checksum file.');
+  const names = new Set();
+  for (const line of (await readFile(file, 'utf8')).trimEnd().split(/\r?\n/)) {
+    const match = /^[0-9a-f]{64}  (.+)$/.exec(line);
+    if (!match) throw new Error('Unexpected release checksum format.');
+    names.add(match[1]);
+  }
+  return names;
+}
+
+async function moveToTrash(paths) {
+  await run('/usr/bin/trash', ['-s', ...paths]);
+}
+
+export async function dmgName(directory, version) {
+  const base = `Sled-Storm-Server-${version}-macos-arm64`;
+  const published = await releaseFiles(directory);
+  return published.has(`${base}.dmg`) ? `${base}-preview.dmg` : `${base}.dmg`;
+}
+
+export async function retireOlderArchives(directory, replacements, trash = moveToTrash) {
+  if (await realpath(directory) !== directory) throw new Error('Refusing to clean a linked output directory.');
+  const files = new Set((await readdir(directory, { withFileTypes: true }))
+    .filter(entry => entry.isFile()).map(entry => entry.name));
+  const versions = new Map();
+  for (const file of replacements) {
+    const match = archivePattern.exec(file);
+    if (!match || !files.has(file)) throw new Error(`Missing or invalid package: ${file}`);
+    versions.set(archiveFormat(match[2]), match[1]);
+  }
+  const keep = await releaseFiles(directory);
+  const old = [];
+  for (const file of files) {
+    const match = archivePattern.exec(file);
+    if (!match || keep.has(file) || files.has(`${file}.sha256`)) continue;
+    const current = versions.get(archiveFormat(match[2]));
+    if (current && match[1].localeCompare(current, 'en', { numeric: true }) < 0) old.push(join(directory, file));
+  }
+  if (old.length) await trash(old);
+  return old;
+}
+
+// checkResources has already verified the installed emulator and extracted
+// Chromium credits. The pinned Chromium runtime ZIP is still needed offline.
+export async function discardInstallArchives(root, emulator, credits) {
+  const cache = join(root, '.cache');
+  const downloads = [];
+  if (/^\d+\.\d+\.\d+$/.test(emulator.emulatorjs_version)) {
+    downloads.push([join(cache, `emulatorjs-${emulator.emulatorjs_version}.7z`), emulator.release_sha256]);
+  }
+  if (/^chromium-cft-\d+\.\d+\.\d+\.\d+\.zip$/.test(credits.archive)) {
+    downloads.push([join(cache, 'p6-notices', credits.archive), credits.archiveSha256]);
+  }
+  for (const [file, hash] of downloads) {
+    try {
+      if (await realpath(file) === file && (await lstat(file)).isFile() && await sha256File(file) === hash) {
+        await unlink(file);
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+}
 
 function requireMatch(actual, expected, description) {
   if (actual !== expected) throw new Error(`RELEASE-01: ${description} does not match.`);
@@ -73,6 +152,11 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   const manifest = await readJson(join(resources, 'runtime-manifest.json'));
   const lock = await readJson(join(serverRoot, 'toolchain.lock.json'));
   const licenseLock = await readJson(join(repoRoot, 'packaging', 'macos', 'notices.lock.json'));
+  const local = desktopMode();
+  if (local) {
+    checkDesktopResources(manifest);
+    delete licenseLock.texts['cloudflared-LICENSE.txt'];
+  }
   const emulator = join(resources, 'emulator');
   const emulatorLock = await readJson(join(repoRoot, 'emulator.lock.json'));
   const { node, chromium, cloudflared } = lock;
@@ -93,7 +177,7 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   }
   requireNames(contentNames, expectedContents, 'application contents');
   requireNames(await readdir(resources),
-    [applicationIcon, 'admin', 'bin', 'chromium', 'emulator', 'licenses', 'runtime-manifest.json', 'web'], 'resource roots');
+    [applicationIcon, 'admin', ...(local ? [] : ['bin']), 'chromium', 'emulator', 'licenses', 'runtime-manifest.json', 'web'], 'resource roots');
   requireNames(await readdir(join(resources, 'chromium')), ['Chromium.app'], 'Chromium resource root');
   await checkFiles(join(contents, 'MacOS'), [executableName]);
   await checkFiles(join(contents, 'Helpers'), [executableName]);
@@ -101,7 +185,7 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   await checkFiles(join(resources, 'admin'), PANEL_FILES);
   await checkFiles(join(resources, 'web'), RELEASE_WEB_FILES);
   requireMatch(await sha256File(join(resources, 'web', HARDWARE_RENDERER_FILE)), manifest.emulator.webgl2, 'WebGL2 renderer digest');
-  await checkFiles(join(resources, 'bin'), ['cloudflared']);
+  if (!local) await checkFiles(join(resources, 'bin'), ['cloudflared']);
   await checkFiles(emulator, ['emulator.lock.json', 'native-build.json', 'network-core.data',
     ...Object.keys(emulatorLock.files).map(name => `emulatorjs/${name}`)]);
   await checkFiles(join(resources, 'licenses'), requiredNotices);
@@ -122,9 +206,11 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   requireMatch(manifest.node.version, node.version, 'Node.js version');
   requireMatch(manifest.node.archiveSha256, node.archives[platform].sha256, 'Node.js input archive digest');
   requireMatch(digest.test(manifest.node.binarySha256), true, 'Node.js input binary digest format');
-  requireMatch(manifest.cloudflared.version, cloudflared.version, 'cloudflared version');
-  requireMatch(manifest.cloudflared.archiveSha256, cloudflared.archives[platform].sha256, 'cloudflared input archive digest');
-  requireMatch(manifest.cloudflared.binarySha256, cloudflared.archives[platform].binarySha256, 'cloudflared input binary digest');
+  if (!local) {
+    requireMatch(manifest.cloudflared.version, cloudflared.version, 'cloudflared version');
+    requireMatch(manifest.cloudflared.archiveSha256, cloudflared.archives[platform].sha256, 'cloudflared input archive digest');
+    requireMatch(manifest.cloudflared.binarySha256, cloudflared.archives[platform].binarySha256, 'cloudflared input binary digest');
+  }
   requireMatch(manifest.chromium.version, chromium.version, 'Chromium version');
   requireMatch(manifest.chromium.position, browser.position, 'Chromium snapshot position');
   requireMatch(manifest.chromium.commit, browser.commit, 'Chromium source revision');
@@ -133,14 +219,14 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   requireMatch(manifest.chromium.frameworkSha256, browser.frameworkSha256, 'Chromium input framework digest');
   requireMatch(manifest.signing?.mode, signing, 'manifest signing mode');
   const expectedCode = signing ? manifest.signing.code : {
-    cloudflared: manifest.cloudflared.binarySha256,
+    cloudflared: manifest.cloudflared?.binarySha256,
     chromiumLauncher: browser.executableSha256,
     chromiumFramework: browser.frameworkSha256,
   };
-  for (const [name, hash] of Object.entries(await packagedCodeHashes(app, browser))) {
+  for (const [name, hash] of Object.entries(await packagedCodeHashes(app, browser, !local))) {
     requireMatch(hash, expectedCode[name], `shipped ${name} digest`);
   }
-  await Promise.all([executable, join(contents, 'Helpers', executableName), tunnel, join(chromiumApp, browser.executable)]
+  await Promise.all([executable, join(contents, 'Helpers', executableName), ...(local ? [] : [tunnel]), join(chromiumApp, browser.executable)]
     .map(path => access(path, constants.X_OK)));
 
   requireMatch(await sha256File(join(emulator, 'emulator.lock.json')), await sha256File(join(repoRoot, 'emulator.lock.json')), 'emulator source lock');
@@ -151,6 +237,10 @@ async function checkResources(app, { signing, stapled = false } = {}) {
     requireMatch(await sha256File(join(emulator, 'emulatorjs', name)), hash, `EmulatorJS ${name} digest`);
   }
   const native = await readJson(join(emulator, 'native-build.json'));
+  if (local) {
+    const { checkPrebuilt } = await import('../../packaging/windows/payload.mjs');
+    await checkPrebuilt(native);
+  } else await checkNativePatches(native);
   for (const [name, pin] of Object.entries({ core: emulatorLock.core_source, frontend: emulatorLock.frontend_source, sdk: emulatorLock.emsdk })) {
     requireMatch(native[name].url, pin.url, `${name} source URL`);
     requireMatch(native[name].commit, pin.commit, `${name} source commit`);
@@ -167,6 +257,9 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   const { stdout } = await exec('/usr/bin/unzip', ['-p', coreArchive, wasm], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
   requireMatch(createHash('sha256').update(stdout).digest('hex'), native.files[wasm], 'prepared WebAssembly digest');
   const plist = join(contents, 'Info.plist');
+  for (const key of ['CFBundleShortVersionString', 'CFBundleVersion']) {
+    requireMatch(await run('/usr/bin/plutil', ['-extract', key, 'raw', plist]), manifest.app.version, key);
+  }
   const icon = join(resources, applicationIcon);
   requireMatch(await run('/usr/bin/plutil', ['-extract', 'CFBundleIconFile', 'raw', plist]), applicationIcon, 'Finder icon filename');
   requireMatch((await lstat(icon)).isFile(), true, 'Finder icon file type');
@@ -200,7 +293,7 @@ async function checkedZip(app, staging, destination, options = {}) {
   const unpacked = await inventory(restored);
   requireNames(unpacked.listing, original.listing, 'ZIP round-trip inventory');
   const hash = await sha256File(zip);
-  await rename(zip, destination);
+  await rename(zip, join(staging, basename(destination)));
   console.log(`RELEASE-01 passed: ${noticeCount} notices, ${unpacked.links} relative symlinks, macOS ${manifest.macosMinimum}.`);
   if (signed) console.log(`Verified ${signed.targets} hardened signatures, with JIT enabled for ${signed.jitTargets}.`);
   console.log(`${relative(repoRoot, destination)}\nSHA-256 ${hash}`);
@@ -233,7 +326,7 @@ async function checkedDmg(app, staging, destination) {
     await run('/usr/bin/hdiutil', ['detach', mount]);
   }
   const hash = await sha256File(image);
-  await rename(image, destination);
+  await rename(image, join(staging, basename(destination)));
   console.log(`${relative(repoRoot, destination)}\nSHA-256 ${hash}`);
   return hash;
 }
@@ -259,7 +352,7 @@ async function checkedSeaZip(app, staging, destination) {
   requireMatch(result.version, manifest.app.version, 'standalone server version');
   requireMatch(result.ok, true, 'standalone server self-test');
   const hash = await sha256File(zip);
-  await rename(zip, destination);
+  await rename(zip, join(staging, basename(destination)));
   console.log(`Standalone SEA self-test passed.\n${relative(repoRoot, destination)}\nSHA-256 ${hash}`);
   return hash;
 }
@@ -288,6 +381,46 @@ async function notarizeApp(app, staging, profile) {
   await run('/usr/bin/xcrun', ['stapler', 'staple', app]);
 }
 
+export async function publishArchives(directory, staging, names, move = rename) {
+  if (await realpath(directory) !== directory) throw new Error('Refusing to publish in a linked output directory.');
+  const existing = new Set();
+  for (const name of names) {
+    if (name !== basename(name) || !(await lstat(join(staging, name))).isFile()) {
+      throw new Error(`Invalid staged file: ${name}`);
+    }
+    const target = join(directory, name);
+    const info = await fileInfo(target);
+    if ((info && !info.isFile()) || await fileInfo(`${target}.sha256`)) {
+      throw new Error(`Refusing to replace protected output: ${name}`);
+    }
+    if (info) existing.add(name);
+  }
+
+  // Keep the previous bytes without copying large packages. Backups must
+  // outlive staging if the filesystem also fails during recovery.
+  const backup = await mkdtemp(join(directory, 'rollback-'));
+  const installed = [];
+  let recovered = true;
+  try {
+    for (const name of existing) await link(join(directory, name), join(backup, name));
+    for (const name of names) {
+      await move(join(staging, name), join(directory, name));
+      installed.push(name);
+    }
+  } catch (error) {
+    const results = await Promise.allSettled(installed.map(async name => {
+      const target = join(directory, name);
+      await rename(target, join(staging, name));
+      if (existing.has(name)) await rename(join(backup, name), target);
+    }));
+    recovered = results.every(result => result.status === 'fulfilled');
+    if (!recovered) throw new Error(`Incomplete rollback. Recovery files: ${backup}`, { cause: error });
+    throw error;
+  } finally {
+    if (recovered) await rm(backup, { recursive: true, force: true });
+  }
+}
+
 async function buildRelease(mode) {
   if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Build macOS releases on Apple Silicon.');
   const signing = mode === 'rehearsal' ? mode : mode === 'signed' || mode === 'notarized' ? 'developer-id' : undefined;
@@ -297,13 +430,16 @@ async function buildRelease(mode) {
   if (stapled && !profile) throw new Error('Set SLED_MACOS_NOTARY_PROFILE to the notarytool Keychain profile name.');
   const directory = join(distRoot, 'macos');
   await mkdir(directory, { recursive: true });
+  if (await realpath(directory) !== directory) throw new Error('Refusing to package in a linked output directory.');
   const staging = await mkdtemp(join(directory, 'release-'));
   try {
     const version = (await readFile(join(repoRoot, 'VERSION'), 'utf8')).trim();
+    if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Expected a numeric release version.');
     const base = join(directory, `Sled-Storm-Server-${version}-macos-arm64`);
     if (!signing) {
       const { application } = await packageMacos({ candidate: true });
       await checkResources(application);
+      let names;
       if (mode === 'all') {
         const image = `${base}.dmg`;
         const zip = `${base}.zip`;
@@ -315,9 +451,28 @@ async function buildRelease(mode) {
         ];
         const checksums = join(staging, 'SHA256SUMS.txt');
         await writeFile(checksums, artifacts.map(([path, hash]) => `${hash}  ${basename(path)}\n`).join(''));
-        await rename(checksums, join(directory, 'SHA256SUMS.txt'));
-      } else if (mode === 'dmg') await checkedDmg(application, staging, `${base}.dmg`);
-      else await checkedZip(application, staging, `${base}-preview.zip`);
+        names = artifacts.map(([path]) => basename(path));
+      } else if (mode === 'dmg') {
+        const name = await dmgName(directory, version);
+        await checkedDmg(application, staging, join(directory, name));
+        names = [name];
+      } else {
+        const zip = `${base}-preview.zip`;
+        await checkedZip(application, staging, zip);
+        names = [basename(zip)];
+      }
+
+      // Wait for every round-trip check before replacing any release file.
+      await publishArchives(directory, staging, mode === 'all' ? [...names, 'SHA256SUMS.txt'] : names);
+      try {
+        const retired = await retireOlderArchives(directory, names);
+        if (retired.length) console.log(`Moved to Trash: ${retired.map(path => basename(path)).join(', ')}`);
+        const emulator = await readJson(join(repoRoot, 'emulator.lock.json'));
+        const notices = await readJson(join(repoRoot, 'packaging', 'macos', 'notices.lock.json'));
+        await discardInstallArchives(repoRoot, emulator, notices.chromiumCredits);
+      } catch (error) {
+        console.warn(`Build verified. Could not finish archive cleanup: ${error.message}`);
+      }
       return;
     }
     const input = stapled ? 'signed' : 'preview';
@@ -333,7 +488,9 @@ async function buildRelease(mode) {
       const { manifest, browserPin } = await checkResources(app);
       await signMacosApp(app, manifest, browserPin, signing, identity);
     }
-    await checkedZip(app, staging, `${base}-${mode}.zip`, { signing, stapled });
+    const signedZip = `${base}-${mode}.zip`;
+    await checkedZip(app, staging, signedZip, { signing, stapled });
+    await publishArchives(directory, staging, [basename(signedZip)]);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

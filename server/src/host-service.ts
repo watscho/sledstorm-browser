@@ -182,15 +182,17 @@ function primaryProtocol(): string {
   return chosen === 'quic' || chosen === 'http2' ? chosen : 'auto';
 }
 
-export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPort = NETPLAY_PORT, accessToken, tunnels, worker, launcher = false }: {
+export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPort = NETPLAY_PORT, accessToken, tunnels, worker,
+  launcher = false, consumeLaunch }: {
   paths: Paths;
   log: Log;
   gamePort?: number;
   netplayPort?: number;
   launcher?: boolean;
+  consumeLaunch?: (path: string) => string | null;
   /** The gateway credential, 48 hexadecimal digits. Random unless a test supplies one. */
   accessToken?: string;
-  /** Absent: the shipped tunnel program. Null: no tunnels, for tests of the local stack. */
+  /** Absent uses the shipped program. Null disables both tunnels for local use. */
   tunnels?: TunnelSetup | null;
   /**
    * The browser that runs the room's emulator. Absent: the shipped one. Null: no room and no browser, for
@@ -226,7 +228,7 @@ export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPor
     runtime ??= closingRuntime.then(() => expectFree(gamePort)).then(() => startRuntimeHttp({
       port: gamePort, webRoot: assets.webRoot, emulatorRoot: assets.emulatorRoot, coreData: assets.coreData,
       hardwareRenderer: assets.hardwareRenderer, sessionInfo: {}, archive: null,
-      invitation: () => roomAddress(), room: () => roomSession,
+      invitation: () => roomAddress(), room: () => roomSession, consumeLaunch,
       solo: () => {
         if (soloSession) return soloSession;
         const manifest = roomSession?.archive?.manifest;

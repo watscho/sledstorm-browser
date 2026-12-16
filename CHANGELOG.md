@@ -3,6 +3,36 @@
 All notable changes to this browser wrapper are recorded here. Versions use
 semantic versioning for the browser wrapper.
 
+## 1.5.0 - 2026-12-16
+
+- Bundle seven macOS, Windows and Linux downloads with one checksum file.
+  Run solo and local rooms without a tunnel. This release does not provide
+  public invitation links. Existing downloads remain available.
+- Verify all three platforms from the same commit and pinned emulator inputs
+  before publishing. Future version updates prepare drafts automatically.
+
+- Keep compressible disc tracks in memory without loss of quality and
+  decode pages on demand. This saves memory during play and adds startup time.
+- Avoid an extra memory copy of each disc track at startup and release
+  temporary track references once play begins.
+- Read steering one poll earlier for the first three seats in dedicated
+  four-player PAL races, including after rollback. Preserve brief turns
+  for up to two steps and let a new direction take priority.
+- Preserve fractional CPU timing, starting sound channels and the CD
+  audio source when restoring Netplay checkpoints during joins and rollback.
+- Keep the dedicated host in sync with other players when a driver
+  disconnects with a button held and input still waiting to be sent.
+
+- Move superseded unsigned macOS packages to Trash after successful
+  verification and clean up temporary compilation files automatically.
+
+- Load server and saved disc archives as checked CUE and BIN files to
+  reduce peak memory and release the disc extraction buffers.
+- Skip screenshots for automatic checkpoints. Manual saves still include
+  a preview when available.
+- Reject stale or incomplete native patch metadata during macOS release
+  staging and verification.
+
 ## 1.4.0 - 2026-11-29
 
 - The macOS launcher puts Single Player, Multiplayer, the game folder and

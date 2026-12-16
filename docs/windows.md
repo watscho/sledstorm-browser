@@ -1,15 +1,15 @@
 # Windows downloads and first launch
 
-**Sled Storm Browser 1.4.0** is a free preview for **Windows 10 and 11 x64**.
+**Sled Storm Browser 1.5.0** is a free download for **Windows 10 and 11 x64**.
 Both downloads include the same launcher, emulator and local room server.
 Choose one based on where you want to keep your profiles.
 
 | Download | Best for | How to open |
 | --- | --- | --- |
-| **[Portable ZIP · 44.1 MB](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SledStorm-1.4.0-win-x64-portable.zip)** | A self-contained folder you can move | Right-click the ZIP, choose **Extract All** and run `SledStorm.exe` in the extracted folder. |
-| **[Setup EXE · 32.8 MB](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SledStorm-1.4.0-win-x64-setup.exe)** | A Start menu shortcut on your PC | Run the installer for your Windows account, then open **Start → Sled Storm**. |
+| **[Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.0/SledStorm-1.5.0-win-x64-portable.zip)** | A self-contained folder you can move | Right-click the ZIP, choose **Extract All** and run `SledStorm.exe` in the extracted folder. |
+| **[Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.0/SledStorm-1.5.0-win-x64-setup.exe)** | A Start menu shortcut on your PC | Run the installer for your Windows account, then open **Start → Sled Storm**. |
 
-[Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0-windows.1) · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SHA256SUMS) · [Check a download](#check-a-download) · [macOS downloads](sled-storm-server.md#downloads)
+[Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.5.0) · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.0/SHA256SUMS) · [Check a download](#check-a-download) · [macOS downloads](sled-storm-server.md#downloads)
 
 > [!IMPORTANT]
 > Both packages are unsigned. Windows may display a warning. Verify the
@@ -57,24 +57,24 @@ profiles. Export important saves before switching formats or computers.
 
 ## Check a download
 
-Download [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SHA256SUMS) and the package of your choice. In the download
+Download [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.0/SHA256SUMS) and the package of your choice. In the download
 folder, open PowerShell and run the matching command on the original file.
 
 **Portable**
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\SledStorm-1.4.0-win-x64-portable.zip
+Get-FileHash -Algorithm SHA256 .\SledStorm-1.5.0-win-x64-portable.zip
 ```
 
 **Setup**
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\SledStorm-1.4.0-win-x64-setup.exe
+Get-FileHash -Algorithm SHA256 .\SledStorm-1.5.0-win-x64-setup.exe
 ```
 
 Compare the full hash with the line for your filename in `SHA256SUMS`.
 Uppercase and lowercase letters are equivalent. If the values differ,
-discard the file and download it again from the [release page](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0-windows.1).
+discard the file and download it again from the [release page](https://github.com/watscho/sledstorm-browser/releases/tag/v1.5.0).
 
 ## Troubleshooting
 
@@ -84,10 +84,10 @@ discard the file and download it again from the [release page](https://github.co
 | **Start room** is unavailable | Select a valid game folder first. Check that the CUE names every BIN correctly. |
 | The local server cannot start | Close other launcher instances and check that local ports 8000 and 8006 are free. |
 
-## Preview coverage
+## Test coverage
 
-The [Windows CI run](https://github.com/watscho/sledstorm-browser/actions/runs/49721231950) tested both formats,
-Edge startup, room identity, reinstall and profile preservation on uninstall.
+The [desktop workflow](desktop-release.md) tests Portable and Setup on Windows Server with
+four isolated Edge profiles, seat recovery, reinstall and profile preservation on uninstall.
 A full four-player race on Windows 10 and 11 remains unverified.
 
-[Build sources](https://github.com/watscho/sledstorm-browser/tree/2f9f11ccf9825b9726d927eb053bb390b1b51051) · [Third-party notices](https://github.com/watscho/sledstorm-browser/blob/2f9f11ccf9825b9726d927eb053bb390b1b51051/THIRD_PARTY_NOTICES.md)
+[Release sources](https://github.com/watscho/sledstorm-browser/tree/v1.5.0) · [Third-party notices](../THIRD_PARTY_NOTICES.md)

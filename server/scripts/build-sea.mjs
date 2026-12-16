@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildBundle } from './build.mjs';
 import { pinnedNode } from './fetch-node.mjs';
-import { applicationName, distRoot, executableName, readJson, repoRoot, run, serverRoot } from './lib.mjs';
+import { applicationName, distRoot, executableName, readJson, repoRoot, run, serverRoot, withBuildScratch } from './lib.mjs';
 import { stageResources } from './stage-resources.mjs';
 
 export const bundleIdentifier = 'io.github.watscho.sledstorm-server';
@@ -21,7 +21,11 @@ async function sourceRevision() {
 }
 
 export async function buildSea({ candidate = false } = {}) {
-  const bundle = await buildBundle();
+  return withBuildScratch(directory => assembleSea(directory, candidate));
+}
+
+async function assembleSea(directory, candidate) {
+  const bundle = await buildBundle(directory);
   const node = await pinnedNode();
   const root = join(distRoot, 'sea');
   await rm(root, { recursive: true, force: true });
@@ -31,7 +35,7 @@ export async function buildSea({ candidate = false } = {}) {
 
   // Snapshots, the code cache and the virtual file system stay off on purpose:
   // the first package keeps the number of moving parts small.
-  const configPath = join(distRoot, 'sea-config.json');
+  const configPath = join(directory, 'sea-config.json');
   await writeFile(configPath, JSON.stringify({
     main: bundle.outfile,
     mainFormat: 'commonjs',

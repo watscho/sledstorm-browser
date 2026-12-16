@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { memoryPartStore } from './disc-parts.js';
 import {
-  checkRoomDisc, copyDisc, heldBytes, initialSource, offeredSources, rememberCopy, reopenCopy, restoreCopy,
+  checkRoomDisc, copyDisc, emulatorDisc, heldBytes, initialSource, installDiscLoader, offeredSources,
+  releaseDiscSources, rememberCopy, reopenCopy, restoreCopy,
 } from './disc-source.js';
 
 // The discs and archives of server/scripts/disc-fixtures.py (synthetic bytes, D78, D84).
@@ -70,6 +72,227 @@ test('another disc is refused before joining', async () => {
   // The Python launcher's local mode names no disc: the room compares the players' identities.
   const alone = await copyDisc(filesOf(ascii), { discMode: 'local', disc: null, pal: null });
   assert.equal(alone.disc, ascii.disc);
+});
+
+test('host and matching saved archives reach the emulator as the CUE and separate tracks', async () => {
+  const bytes = bytesOf(archive(`the server's canonical archive: ${ascii.name}`));
+  const file = new File([bytes], 'disc.zip');
+  const saved = await copyDisc([file], { disc: ascii.disc, pal: ascii.pal, archive: manifestOf(bytes) });
+  for (const source of [{ archive: file }, saved]) {
+    const config = await emulatorDisc(source);
+    assert.equal(config.EJS_gameName, 'Game.cue');
+    assert.deepEqual(Buffer.from(await config.EJS_gameUrl.arrayBuffer()), bytesOf(ascii.files[0]));
+    assert.deepEqual(Object.keys(config.EJS_externalFiles), ['/Track 02.bin', '/Track 01.bin']);
+    for (const track of ascii.files.slice(1)) {
+      const data = config.EJS_externalFiles['/' + track.name];
+      assert.deepEqual(Buffer.from(await data.arrayBuffer()), bytesOf(track));
+    }
+  }
+});
+
+test('local CUE and BIN files go straight to the emulator without copying', async () => {
+  const files = filesOf(ascii);
+  const config = await emulatorDisc(await copyDisc(files, {}));
+  assert.equal(config.EJS_gameUrl, files[0]);
+  assert.equal(config.EJS_externalFiles['/Track 02.bin'], files[2]);
+});
+
+function trackManager(tracks) {
+  const writes = [];
+  const manager = {
+    EJS: { config: { externalFiles: tracks }, startGameError(message) { this.error = message; } },
+    FS: { writeFile(...args) { writes.push(args); } },
+    loadExternalFiles(arg) { return [this, arg]; },
+  };
+  installDiscLoader(manager, tracks);
+  return { manager, writes };
+}
+
+test('MEMFS owns exactly one fresh buffer per track in CUE order', async () => {
+  const files = filesOf(ascii);
+  const { EJS_externalFiles: tracks } = await emulatorDisc(await copyDisc(files, {}));
+  const { manager, writes } = trackManager(tracks);
+  const reads = [];
+  let started = 0;
+  for (const file of Object.values(tracks)) {
+    file.arrayBuffer = async () => {
+      assert.equal(started++, writes.length, 'finish writing before reading another track');
+      const buffer = await Blob.prototype.arrayBuffer.call(file);
+      reads.push(buffer);
+      return buffer;
+    };
+  }
+  await manager.loadExternalFiles();
+  assert.deepEqual(writes.map(([name]) => name), ['/Track 02.bin', '/Track 01.bin']);
+  assert.equal(reads.length, 2);
+  for (const [i, [name, data, options]] of writes.entries()) {
+    assert.equal(options.canOwn, true);
+    assert.equal(data.buffer, reads[i]);
+    assert.deepEqual(data, new Uint8Array(await Blob.prototype.arrayBuffer.call(tracks[name])));
+    data.fill(0);
+    assert.deepEqual(Buffer.from(await Blob.prototype.arrayBuffer.call(tracks[name])),
+      bytesOf(ascii.files.find(f => '/' + f.name === name)));
+  }
+});
+
+test('other managers, URLs, nested files and caller-owned arrays keep the stock loader', async () => {
+  const track = new Blob(['track']);
+  for (const other of [new Uint8Array(8), 'track.bin', track]) {
+    const path = other === track ? '/folder/t.bin' : '/t.bin';
+    const { manager, writes } = trackManager({ '/first.bin': track, [path]: other });
+    assert.deepEqual(await manager.loadExternalFiles('arg'), [manager, 'arg']);
+    assert.equal(writes.length, 0);
+  }
+  const { manager, writes } = trackManager({ '/t.bin': track });
+  manager.EJS.config.externalFiles['/overlay.cfg'] = new Blob(['extra']);
+  assert.deepEqual(await manager.loadExternalFiles('arg'), [manager, 'arg']);
+  manager.EJS.config.externalFiles = { '/t.bin': track };
+  assert.deepEqual(await manager.loadExternalFiles('arg'), [manager, 'arg']);
+  assert.equal(writes.length, 0);
+});
+
+test('a failed write stops a validated disc even when the CUE mixes track extensions', async () => {
+  const names = ['1.bin', '2.img', '3.bin'];
+  const cue = new File(names.map(name => `FILE "${name}" BINARY\n`), 'Game.cue');
+  const disc = await copyDisc([cue, ...names.map(name => new File([name], name))], {});
+  const { EJS_externalFiles: tracks } = await emulatorDisc(disc);
+  const { manager, writes } = trackManager(tracks);
+  manager.FS.writeFile = (path, data, options) => {
+    writes.push([path, options.canOwn]);
+    if (path === '/2.img') throw Error('write');
+  };
+  await assert.rejects(manager.loadExternalFiles(), { message: 'write' });
+  assert.match(manager.EJS.error, /disc/i);
+  assert.deepEqual(writes, [['/1.bin', true], ['/2.img', true]]);
+});
+
+function mountedTrack(bytes, ops) {
+  const { manager } = trackManager({ '/audio.bin': new Blob([bytes]) });
+  const mount = { type: { ops_table: { file: { stream: ops } } } };
+  manager.FS.root = { mount };
+  const node = { mount, parent: manager.FS.root, stream_ops: ops };
+  manager.FS.writeFile = (_path, data) => { node.contents = data; node.usedBytes = data.length; };
+  manager.FS.lookupPath = () => ({ node });
+  return { manager, node };
+}
+
+test('only the new track reads pages, even with multiple streams and a later write', async () => {
+  const bytes = Uint8Array.from({ length: 1024 * 1024 + 7 }, (_, i) => (i >>> 4) & 255);
+  const ops = {
+    read({ node }, dest, offset, length, position) {
+      const slice = node.contents.subarray(position, position + length);
+      dest.set(slice, offset);
+      return slice.length;
+    },
+    write({ node }, source, position) { node.contents.set(source, position); },
+  };
+  const { manager, node } = mountedTrack(bytes, ops);
+  await manager.loadExternalFiles();
+  assert.notEqual(node.stream_ops, ops);
+  assert.equal(node.usedBytes, bytes.length);
+  const first = { node, stream_ops: node.stream_ops };
+  const second = { node, stream_ops: node.stream_ops };
+  const out = new Uint8Array(2352);
+  for (const [stream, pos] of [[first, 4095], [second, 90001], [first, 0]]) {
+    assert.equal(stream.stream_ops.read(stream, out, 0, out.length, pos), 2352);
+    assert.deepEqual(out, bytes.slice(pos, pos + out.length));
+    assert.notEqual(node.stream_ops, ops);
+  }
+  second.stream_ops.write(second, Uint8Array.of(9, 8), 42);
+  assert.equal(node.stream_ops, ops);
+  bytes.set([9, 8], 42);
+  assert.deepEqual(node.contents, bytes);
+  first.stream_ops.read(first, out, 0, out.length, 0);
+  assert.deepEqual(out, bytes.slice(0, out.length));
+  node.contents = node.contents.slice(0, 256);
+  assert.equal(second.stream_ops.read(second, out, 0, out.length, 0), 256);
+});
+
+for (const kind of ['lookup failure', 'foreign mount', 'read-only operations', 'custom read',
+  'custom contents', 'copied buffer', 'allocation failure']) {
+  test(`keep a successfully written track intact on ${kind}`, async t => {
+    const bytes = new Uint8Array(1024 * 1024).fill(42);
+    const { manager, node } = mountedTrack(bytes, { read() {} });
+    const fs = manager.FS;
+    if (kind === 'lookup failure') fs.lookupPath = () => { throw Error('unsupported'); };
+    if (kind === 'foreign mount') node.mount = { ...node.mount };
+    if (kind === 'read-only operations') Object.defineProperty(node, 'stream_ops', { writable: false });
+    if (kind === 'custom read') node.stream_ops = { read() {} };
+    if (kind === 'allocation failure')
+      t.mock.method(globalThis, 'Uint16Array', function () { throw new RangeError('allocation failed'); });
+    const ops = node.stream_ops;
+    let descriptor;
+    fs.writeFile = (_path, data) => {
+      node.usedBytes = data.length;
+      if (kind === 'custom contents')
+        Object.defineProperty(node, 'contents', { configurable: true, get: () => data });
+      else node.contents = kind === 'copied buffer' ? data.slice() : data;
+      descriptor = Object.getOwnPropertyDescriptor(node, 'contents');
+    };
+    await manager.loadExternalFiles();
+    assert.equal(manager.EJS.error, undefined);
+    assert.equal(node.stream_ops, ops);
+    assert.deepEqual(Object.getOwnPropertyDescriptor(node, 'contents'), descriptor);
+    assert.deepEqual(node.contents, bytes);
+  });
+}
+
+test('a failed disc read or write stops startup without retrying a partial import', async () => {
+  for (const failure of ['read', 'write']) {
+    const bad = new Blob(['bad']);
+    const { manager, writes } = trackManager({
+      '/first.bin': new Blob(['good']), '/second.bin': bad, '/last.bin': new Blob(['last']),
+    });
+    if (failure === 'read') bad.arrayBuffer = async () => { throw Error('read'); };
+    else manager.FS.writeFile = (...args) => {
+      if (args[0] === '/second.bin') throw Error('write');
+      writes.push(args);
+    };
+    await assert.rejects(manager.loadExternalFiles(), { message: failure });
+    assert.match(manager.EJS.error, /disc/i);
+    assert.deepEqual(writes.map(([path]) => path), ['/first.bin']);
+  }
+});
+
+test('a damaged host archive fails before starting the emulator', async () => {
+  const file = new File([bytesOf(archive('a wrong CRC'))], 'disc.zip');
+  await assert.rejects(emulatorDisc({ archive: file }), { code: 'corrupt' });
+});
+
+test('release launch references without changing the mounted disc or the save inputs', async () => {
+  const zip = new File([bytesOf(archive('zip -r: deflated, names in UTF-8 without the flag, the CUE in a folder'))], 'saved.zip');
+  const files = [zip];
+  const handles = [{ queryPermission: async () => 'granted', getFile: async () => zip }];
+  const disc = await copyDisc(files, {});
+  const copies = { files: { files: filesOf(ascii) }, zip: { files, handles, disc, check: Promise.resolve(disc) } };
+  const config = await emulatorDisc(disc);
+  const { manager, writes } = trackManager(config.EJS_externalFiles);
+  await manager.loadExternalFiles();
+  releaseDiscSources(config.EJS_externalFiles, copies);
+  assert.deepEqual(copies, { files: null, zip: null });
+  assert.deepEqual(manager.EJS.config.externalFiles, {});
+  assert.deepEqual(config.EJS_externalFiles, {});
+  assert.equal(config.EJS_gameUrl.name, disc.files[0].name);
+  for (const [i, [, data]] of writes.entries())
+    assert.deepEqual(data, new Uint8Array(await disc.files[i + 1].data.arrayBuffer()));
+  assert.equal((await copyDisc(files, {})).disc, unicode.disc);
+  assert.deepEqual(await reopenCopy({ kind: 'zip', handles }), files);
+});
+
+test('a rejected download releases its parts while a valid one keeps them until launch', async () => {
+  for (const corrupt of [true, false]) {
+    const bytes = bytesOf(archive(corrupt ? 'a wrong CRC' : `the server's canonical archive: ${ascii.name}`));
+    const store = memoryPartStore(manifestOf(bytes, bytes.length));
+    await store.put(0, bytes);
+    const config = emulatorDisc({ archive: await store.file(), discard: () => store.remove() });
+    if (corrupt) {
+      await assert.rejects(config, { code: 'corrupt' });
+      assert.deepEqual(await store.kept(), []);
+    } else {
+      assert.equal((await config).EJS_gameName, 'Game.cue');
+      assert.deepEqual(await store.kept(), [0]);
+    }
+  }
 });
 
 test('heldBytes adds what each item keeps and counts a missing one as nothing', () => {
