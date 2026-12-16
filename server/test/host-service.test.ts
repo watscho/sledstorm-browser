@@ -742,8 +742,8 @@ test('a build without the tunnel program says so', async t => {
 });
 
 test('a new start retries the public address and leaves the local game running', async t => {
-  const { host, gamePort, netplayPort, launches } = await service(t, { tunnel: { launches: [{ neverReady: true }, {}],
-    timing: { readyMs: 150, restartDelaysMs: [] } } });
+  const { host, gamePort, netplayPort, launches } = await service(t, { tunnel: { launches: [{ exitAfterMs: 0 }, {}],
+    timing: { restartDelaysMs: [] } } });
   assert.equal((await host.start()).state, 'degraded');
   const player = new WebSocket(`ws://127.0.0.1:${netplayPort}`, { origin: `http://127.0.0.1:${gamePort}` });
   await once(player, 'open');
@@ -1241,7 +1241,7 @@ test('the status of a room that is loading a save names no room and no key', { t
 });
 
 test('a new start while a save is loading does not wait for the load to end', { timeout: 30_000 }, async t => {
-  const served = await service(t, { worker: {}, tunnel: { launches: [{ neverReady: true }, {}], timing: { readyMs: 150, restartDelaysMs: [] } } });
+  const served = await service(t, { worker: {}, tunnel: { launches: [{ exitAfterMs: 0 }, {}], timing: { restartDelaysMs: [] } } });
   const { host } = served;
   assert.equal((await host.start()).problem?.component, 'tunnel');
   const player = await soloPlayer(t, served);
@@ -1281,7 +1281,7 @@ test('a start request opens a failed room again, with the same links', { timeout
 
 test('a start request retries a failed room and a failed address together', { timeout: 20_000 }, async t => {
   const served = await service(t, { worker: { launches: [fails, fails, fails, {}] }, accessToken: 'a'.repeat(48),
-    tunnel: { launches: [{ neverReady: true }, {}], timing: { readyMs: 150, restartDelaysMs: [] } } });
+    tunnel: { launches: [{ exitAfterMs: 0 }, {}], timing: { restartDelaysMs: [] } } });
   const { host, launches } = served;
   const starting = host.start();
   await until('the room has its name', () => host.localInvitation() !== null);

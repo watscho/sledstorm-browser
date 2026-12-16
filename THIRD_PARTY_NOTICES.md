@@ -13,7 +13,7 @@ relicense those materials.
 | [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS/tree/v4.2.3) | 4.2.3 official release; archive and file SHA-256 hashes in `emulator.lock.json` | Browser loader, frontend assets and core packaging | GPL-3.0 and bundled component notices. |
 | [EmulatorJS/pcsx_rearmed](https://github.com/EmulatorJS/pcsx_rearmed/tree/f29871dde1742cafb0ab56ba33636a8600bbbd80) | `f29871dde1742cafb0ab56ba33636a8600bbbd80` | PlayStation emulation core | Upstream GPL and per-component terms. |
 | [EmulatorJS/RetroArch](https://github.com/EmulatorJS/RetroArch/tree/6dd4353937ef48b6ec0bfbdbb15d1c5992d86927) | `6dd4353937ef48b6ec0bfbdbb15d1c5992d86927` | WebAssembly core frontend, Netplay implementation and browser integration | Upstream GPL and per-component terms. |
-| [websockets/ws](https://github.com/websockets/ws) | `ws@8.22.1`; npm integrity in `research/network/package-lock.json` | WebSocket transport for the Netplay relay and gateway | [MIT notice](docs/licenses/ws-LICENSE.txt). |
+| [websockets/ws](https://github.com/websockets/ws) | `ws@8.23.2`; npm integrity in `research/network/package-lock.json` | WebSocket transport for the Netplay relay and gateway | [MIT notice](docs/licenses/ws-LICENSE.txt). |
 | [emscripten-core/emsdk](https://github.com/emscripten-core/emsdk/tree/35659964bc2762fffec0d257997fb61475f765b7) | SDK 6.0.13; emsdk `35659964bc2762fffec0d257997fb61475f765b7` | WebAssembly compiler and toolchain | MIT/NCSA and per-component SDK terms. |
 
 `tools/bootstrap-emulator.py` verifies official assets against
@@ -86,7 +86,7 @@ contains it as a standalone ZIP and as the server inside the DMG and app ZIP.
 | Component | Pinned version / source | Use | Terms |
 | --- | --- | --- | --- |
 | [Node.js](https://nodejs.org/) | 26.13.1; archive SHA-256 in `server/toolchain.lock.json` | Runtime embedded in the single executable | MIT, plus the terms of its bundled components listed in the Node.js `LICENSE` file. |
-| [websockets/ws](https://github.com/websockets/ws) | `ws@8.22.1`; npm integrity in `server/package-lock.json` | WebSocket transport bundled into the server | [MIT notice](docs/licenses/ws-LICENSE.txt). |
+| [websockets/ws](https://github.com/websockets/ws) | `ws@8.23.2`; npm integrity in `server/package-lock.json` | WebSocket transport bundled into the server | [MIT notice](docs/licenses/ws-LICENSE.txt). |
 | [cloudflare/cloudflared](https://github.com/cloudflare/cloudflared) | 2026.10.7; archive and binary SHA-256 in `server/toolchain.lock.json` | Tunnel program, copied unmodified into the packaged server's resources | Apache-2.0. |
 | [Chromium](https://www.chromium.org/Home/) | 158.0.8127.0, continuous build 1727462 for macOS arm64 from the project's [build store](https://storage.googleapis.com/chromium-browser-snapshots/index.html?prefix=Mac_Arm/1727462/), commit `88c3ce436c686bd2114720debffedcb893ca464a`; SHA-256 of the archive, the launcher and the framework in `server/toolchain.lock.json` | Browser that runs a room's emulator, copied unmodified into the packaged server's resources | BSD-3-Clause for Chromium itself, plus the terms of its bundled components listed in the browser's `chrome://credits` page. |
 | [evanw/esbuild](https://github.com/evanw/esbuild) | `esbuild@0.28.2` | Build-time bundler, not shipped | MIT. |

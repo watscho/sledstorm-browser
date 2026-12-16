@@ -3,6 +3,14 @@
 All notable changes to this browser wrapper are recorded here. Versions use
 semantic versioning for the browser wrapper.
 
+## 1.5.1 - 2026-12-16
+
+- Restore internet invitations on macOS, Windows and Linux with Cloudflare Tunnel.
+  Windows and Linux guests supply their own game files.
+- Keep local players connected during automatic retries. Use **Retry Connection**
+  if recovery stops, then share the new link with **Copy Invite**.
+- Update the WebSocket transport to ws 8.23.2.
+
 ## 1.5.0 - 2026-12-16
 
 - Bundle seven macOS, Windows and Linux downloads with one checksum file.

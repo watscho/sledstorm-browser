@@ -36,7 +36,7 @@ fetch AppImage-LICENSE.txt https://raw.githubusercontent.com/AppImage/type2-runt
 tar -xJf "$work/node.tar.xz" -C "$work" --strip-components=2 node-v26.13.1-linux-x64/bin/node
 node="$work/node"
 "$node" -e 'if(process.arch !== "x64" || process.version !== "v26.13.1") process.exit(1)'
-ws=https://registry.npmjs.org/ws/-/ws-8.22.1.tgz
+ws=https://registry.npmjs.org/ws/-/ws-8.23.2.tgz
 curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 60 "$ws" -o "$work/ws.tgz"
 "$node" packaging/windows/verify-ws.mjs "$work/ws.tgz" "$ws"
 tar -xzf "$work/ws.tgz" -C "$work"
@@ -55,6 +55,11 @@ mkdir "$tests/server/test"
 cp server/test/{fixtures,windows-launcher.test}.ts "$tests/server/test/"
 cp research/network/{retroarch-relay.test,fake-browser}.mjs "$tests/research/network/"
 "$node" --test "$tests/server/test/windows-launcher.test.ts" "$tests/research/network/retroarch-relay.test.mjs"
+
+if [[ ${SLED_DESKTOP_RELEASE:-} == 1 ]]; then
+    cp server/test/live-tunnel.mjs "$tests/server/test/"
+    "$node" "$tests/server/test/live-tunnel.mjs" "$payload"
+fi
 
 appdir="$work/AppDir"
 mkdir "$appdir"

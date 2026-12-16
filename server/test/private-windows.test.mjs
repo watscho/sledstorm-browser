@@ -84,7 +84,7 @@ test('hosted dependencies are verified before use, and only the checked outputs 
   for (const required of ['Get-AuthenticodeSignature', 'SignerCertificate', 'OpenJS Foundation', 'Pyrsys',
     'Microsoft Corporation', 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe',
     'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c',
-    'https://registry.npmjs.org/ws/-/ws-8.22.1.tgz', 'RUNNER_ENVIRONMENT'])
+    'https://registry.npmjs.org/ws/-/ws-8.23.2.tgz', 'RUNNER_ENVIRONMENT'])
     assert.ok(setup.includes(required), required);
   assert.ok(setup.indexOf('Confirm-Hash $installer') >= 0);
   assert.ok(setup.indexOf('Confirm-HostedTool $installer') > setup.indexOf('Confirm-Hash $installer'));

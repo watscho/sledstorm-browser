@@ -86,6 +86,8 @@ jobs:
           "$runtime" server/scripts/macos-release.mjs --all
           app="dist/macos/Sled Storm Server.app/Contents"
           test -x "$app/Resources/bin/cloudflared"
+          npm ci --prefix research/network --ignore-scripts --no-audit --no-fund
+          "$runtime" server/test/live-tunnel.mjs "$app/Resources"
           test -s "$app/Resources/licenses/cloudflared-LICENSE.txt"
           test "$("$app/Helpers/SledStormServer" --version)" = "$(cat VERSION)"
           SLED_SERVER_HOME="$RUNNER_TEMP/mac-check" "$app/Helpers/SledStormServer" self-test | jq -e '.ok == true and .sea == true'

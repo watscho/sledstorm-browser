@@ -70,7 +70,7 @@ if (!(Test-Path -LiteralPath $edge)) { $edge = "$env:ProgramFiles\Microsoft\Edge
 $nodeHash = 'f5109dc868ec38703ad8f305e0aceece717cb60d4889873f434017af4e96cccb'
 if ($Hosted) {
     Install-HostedInputs
-    $wsSource = 'https://registry.npmjs.org/ws/-/ws-8.22.1.tgz'
+    $wsSource = 'https://registry.npmjs.org/ws/-/ws-8.23.2.tgz'
     $packageTest = 'server/test/private-windows.test.mjs'
     $stageOptions = @('--locked-prebuilt')
 } else {
@@ -171,6 +171,12 @@ try {
     Copy-Item research/network/retroarch-relay.test.mjs "$tests\research\network"
     & $node --test "$tests\server\test\windows-launcher.test.ts" "$tests\research\network\retroarch-relay.test.mjs"
     if ($LASTEXITCODE) { throw 'Host and relay tests failed' }
+
+    if ($Hosted -and $env:SLED_DESKTOP_RELEASE -eq '1') {
+        Copy-Item server/test/live-tunnel.mjs "$tests\server\test"
+        & $node "$tests\server\test\live-tunnel.mjs" "$payload"
+        if ($LASTEXITCODE) { throw 'Windows live tunnel check failed' }
+    }
 
     $refs = '/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll'
     $flags = @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',$refs,"/win32icon:$work\SledStorm.ico")
