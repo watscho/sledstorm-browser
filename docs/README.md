@@ -5,12 +5,18 @@
 | Platform | Free downloads | Start here |
 | --- | --- | --- |
 | **Windows 10 and 11 x64** · 1.4.0 preview | [Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SledStorm-1.4.0-win-x64-portable.zip) · [Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-windows.1/SledStorm-1.4.0-win-x64-setup.exe) | [Verify the download and start playing](windows.md) |
+| **Linux x86-64** · 1.4.0 preview | [AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-linux.1/SledStorm-1.4.0-x86_64.AppImage) · [DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-linux.1/sled-storm_1.4.0_amd64.deb) | [Verify the download and start playing](linux.md) |
 | **macOS 15+** · Apple Silicon | [DMG, app ZIP and standalone ZIP](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0) | [Install and open the Mac app](sled-storm-server.md#downloads) |
 
 **Windows quick start** — Extract the Portable ZIP and open `SledStorm.exe`,
 or run Setup and choose **Start → Sled Storm**. Select your PAL game folder
 with **Browse...**, then **Play solo**. Both packages are unsigned.
 [Check SHA-256](windows.md#check-a-download) before launch.
+
+**Linux quick start** — [Verify SHA-256](linux.md#verify-your-download).
+Run the [AppImage](linux.md#appimage) or install the [DEB](linux.md#debian-package).
+Select **Choose** to open your game folder, then **Solo** or **Start room**.
+Both formats share the same four local player profiles.
 
 ## Play or host
 

@@ -5,7 +5,7 @@ to four players in desktop browsers. A dedicated room keeps the game running
 on the host computer. Players can use a personal camera and the original HUD
 while sharing the game's menus, races and pause state.
 
-**[Windows downloads](#download-and-launch-on-windows)** · [macOS downloads](docs/sled-storm-server.md#downloads) · [Join a room](#join-an-existing-room)
+**[Windows](#download-and-launch-on-windows)** · **[Linux](#download-and-launch-on-linux)** · **[macOS](docs/sled-storm-server.md#downloads)** · [All downloads](docs/README.md#download-and-launch) · [Join a room](#join-an-existing-room)
 
 <p align="center">
   <img src="docs/images/sled-storm-pal-cover.jpg" alt="Sled Storm PlayStation PAL cover art" width="320">
@@ -32,12 +32,36 @@ multiplayer on one PC. The game is not included.
 
 **[Windows setup, profiles and troubleshooting](docs/windows.md)** · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0-windows.1)
 
+## Download and launch on Linux
+
+**Free preview · Linux x86-64 · Version 1.4.0**
+
+Choose one package. Both include the launcher, emulator and local server.
+They share your settings and player profiles.
+
+| Download | First launch |
+| --- | --- |
+| **[AppImage · 56.5 MB](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-linux.1/SledStorm-1.4.0-x86_64.AppImage)** | [Make the file executable and run it](docs/linux.md#appimage) without installing the launcher. |
+| **[DEB · 40.7 MB](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-linux.1/sled-storm_1.4.0_amd64.deb)** | [Install on Ubuntu or Debian](docs/linux.md#debian-package), then open **Sled Storm** in the application menu. |
+
+> [!IMPORTANT]
+> Both packages are unsigned. [Verify SHA-256](docs/linux.md#verify-your-download) before running or installing them.
+> You need Python 3, GTK 3 with PyGObject, and native Chrome or Chromium.
+
+Click **Choose** and select your own PAL game folder. Click **Solo** or
+**Start room**. For local multiplayer, select a different profile for each
+player and click **Join room**. The Linux preview supports up to four
+players on one computer. It cannot create public invitations.
+
+**[Linux setup and troubleshooting](docs/linux.md)** · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.4.0-linux.1/SHA256SUMS) · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0-linux.1)
+
 ## Choose how to run it
 
 | What you want to do | What to use |
 | --- | --- |
 | Join a friend's room | Open the full invitation in a compatible desktop browser. |
 | Play solo or start a room on one Windows PC | [Download Portable or Setup](#download-and-launch-on-windows). |
+| Play solo or start a room on one Linux PC | [Download AppImage or DEB](#download-and-launch-on-linux). |
 | Play solo offline or host through a macOS window | Open **Sled Storm Server.app** on an Apple Silicon Mac with macOS 15 or later. |
 | Host and manage a room from the terminal on Apple Silicon | Run **SledStormServer**, the standalone Node.js SEA build. |
 | Work on the emulator or run the project directly from a checkout | Use the **Python launcher** with the source-built emulator. |
@@ -140,6 +164,7 @@ saved ZIP again in **Game files**. [Disc setup](docs/setup.md#add-the-game-files
 ## Release status
 
 **Version 1.4.0.** The [Windows preview](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0-windows.1) includes Portable and Setup.
+The [Linux preview](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0-linux.1) includes AppImage and DEB for x86-64.
 The [Apple Silicon release](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0) provides a DMG and a ZIP for
 macOS 15 or later. The standalone SEA ZIP provides terminal control. The
 release also includes GitHub's source archives and checksums for all three
