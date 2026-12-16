@@ -30,6 +30,11 @@ publish automatically or retain extra Actions artifacts.
 | Windows Server 2025 x64 | Dependency sources, hashes and Authenticode checks, Portable and Setup launches, four Edge profiles, exact synthetic recovery, idle process report and data retention across reinstall and removal. |
 | Ubuntu 24.04 x64 | AppImage extract-and-run and DEB installation, repeat GTK launches, solo HTTP, four Chrome profiles and exact synthetic recovery, reinstall and removal. |
 
+Each native build runs a temporary Cloudflare Tunnel against a synthetic room.
+The test keeps a loopback host connected during simulated launch failures,
+retries with the staged binary, verifies HTTPS and WSS, then joins a guest
+through the public address and checks binary delivery. No disc is used.
+
 Every job checks its local hashes before attaching only the expected files to
 the draft. The last job compares seven digests with GitHub, generates one
 `SHA256SUMS`, verifies its upload and rechecks the branch tip. A failure can

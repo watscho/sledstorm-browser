@@ -45,5 +45,5 @@ function Install-HostedInputs {
     Confirm-Hash $node $nodeHash
     Confirm-HostedTool $node 'OpenJS Foundation'
     # The locked SHA-512 is checked in Build.ps1 before extraction.
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://registry.npmjs.org/ws/-/ws-8.22.1.tgz' -OutFile "$inputs\ws.tgz"
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://registry.npmjs.org/ws/-/ws-8.23.2.tgz' -OutFile "$inputs\ws.tgz"
 }

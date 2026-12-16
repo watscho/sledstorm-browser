@@ -129,8 +129,8 @@ test('restarts are bounded and a new start tries again', async t => {
 
 test('a failed tunnel can be started again from the very report of its failure', async t => {
   let asked = false;
-  const made = await tunnel(t, [{ neverReady: true }, { readyAfterMs: 50 }], {
-    timing: { readyMs: 150, restartDelaysMs: [] } as TunnelOptions['timing'],
+  const made = await tunnel(t, [{ exitAfterMs: 0 }, { readyAfterMs: 50 }], {
+    timing: { restartDelaysMs: [] } as TunnelOptions['timing'],
     onChange() {
       if (made.instance.state() !== 'failed' || asked) return;
       asked = true;

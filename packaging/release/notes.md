@@ -1,6 +1,6 @@
 ## Download Sled Storm Browser @VERSION@
 
-Free desktop launchers for solo play and local rooms. Choose **one** package. Bring your own PlayStation PAL SLES-02194 game folder with one CUE and eleven BIN tracks. The game, BIOS and saves are not included.
+Play solo, host a local room or invite friends online. Local play continues while the launcher reconnects. Use **Copy Invite** again after reconnecting. Choose **one** package. Bring your own PlayStation PAL SLES-02194 game folder with one CUE and eleven BIN tracks. The game, BIOS and saves are not included.
 
 | System | Download | First launch |
 | --- | --- | --- |

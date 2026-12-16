@@ -7,7 +7,7 @@ import { readJson, repoRoot } from '../../server/scripts/lib.mjs';
 export function verifyWs(lock, approvedSource, bytes) {
   const ws = lock.packages['node_modules/ws'];
   const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
-  if (ws.resolved !== 'https://registry.npmjs.org/ws/-/ws-8.22.1.tgz' ||
+  if (ws.resolved !== 'https://registry.npmjs.org/ws/-/ws-8.23.2.tgz' ||
       ws.resolved !== approvedSource || ws.integrity !== integrity) throw new Error('Unapproved ws archive');
 }
 

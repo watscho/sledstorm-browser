@@ -376,7 +376,11 @@ test('an abandoned chunk closes its files', async t => {
   const descriptors = () => readdirSync('/dev/fd').length;
   const before = descriptors();
   for (let round = 0; round < 5; round++) {
-    for await (const part of await data.openChunk(0)) if ((part as Buffer).length > 0) break;
+    const chunk = await data.openChunk(0);
+    const closed = new Promise<void>(resolve => chunk.once('close', resolve));
+    for await (const part of chunk) if ((part as Buffer).length > 0) break;
+    // Breaking iteration schedules destruction. Wait for outstanding reads and cleanup.
+    await closed;
   }
   for (let attempt = 0; descriptors() !== before && attempt < 50; attempt++) await delay(10);
   assert.equal(descriptors(), before);

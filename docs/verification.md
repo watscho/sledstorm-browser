@@ -2,8 +2,8 @@
 
 ## Current status
 
-**Sled Storm Browser 1.5.0** provides [seven desktop downloads](README.md#download-and-launch)
-with a shared SHA256SUMS. The three local-only launchers use one pinned emulator core.
+**Sled Storm Browser 1.5.1** provides [seven desktop downloads](README.md#download-and-launch)
+with a shared SHA256SUMS. The three desktop launchers use one pinned emulator core.
 See the [desktop release procedure](desktop-release.md) for what the checks cover.
 Earlier results below describe their original builds and environments.
 
