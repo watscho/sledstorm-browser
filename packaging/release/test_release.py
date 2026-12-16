@@ -90,6 +90,14 @@ class DesktopRelease(unittest.TestCase):
         self.assertNotRegex(job, r"upload-artifact|self-hosted|continue-on-error|pull_request|gh release edit")
         self.assertEqual(job.count("SUMS_SHA256: ${{ steps.build.outputs.sums }}"), 3)
 
+    def test_macos_packages_with_the_locked_target_runtime(self):
+        job = (Path(__file__).resolve().parents[2] / ".github/workflows/desktop-release.yml").read_text()
+        mac = job.split("  macos:\n", 1)[1].split("  windows:\n", 1)[0]
+        self.assertIn('import { pinnedNode } from "./server/scripts/fetch-node.mjs"', mac)
+        self.assertIn('console.log((await pinnedNode()).path)', mac)
+        self.assertIn('"$runtime" server/scripts/macos-release.mjs --all', mac)
+        self.assertNotIn("node server/scripts/macos-release.mjs --all", mac)
+
     def test_release_links_and_common_checksums(self):
         root = Path(__file__).resolve().parents[2]
         version = (root / "VERSION").read_text().strip()
