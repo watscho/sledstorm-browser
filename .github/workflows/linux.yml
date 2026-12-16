@@ -1,0 +1,48 @@
+name: Linux x86-64 AppImage and DEB test draft
+on:
+  push:
+    branches: [l4-linux-tests]
+
+permissions: {}
+concurrency:
+  group: linux-test-draft
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: >-
+      github.event_name == 'push' && github.event.deleted == false &&
+      github.event.repository.private == false && github.event.repository.fork == false &&
+      github.repository == 'watscho/sledstorm-browser' && github.repository_id == '1448534235' &&
+      github.actor == 'watscho' && github.triggering_actor == 'watscho' &&
+      github.ref == 'refs/heads/l4-linux-tests' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Confirm owner push and public repository before checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $GITHUB_REF == refs/heads/l4-linux-tests && $GITHUB_ACTOR == watscho && $GITHUB_TRIGGERING_ACTOR == watscho ]]
+          gh api repos/watscho/sledstorm-browser | jq -e '
+            .id == 1448534235 and .full_name == "watscho/sledstorm-browser" and
+            .visibility == "public" and .fork == false'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install packaging and GTK test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools desktop-file-utils xvfb xauth python3-gi gir1.2-gtk-3.0
+      - name: Verify inputs and test AppImage and installed DEB
+        id: build
+        run: bash packaging/linux/build.sh
+      - name: Attach verified downloads to a new unpublished Linux draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMS_SHA256: ${{ steps.build.outputs.sums }}
+        run: /usr/bin/python3 -I -B packaging/linux/draft.py
