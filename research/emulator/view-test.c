@@ -25,6 +25,11 @@ static const unsigned racer_base = 0x800dae20, racer_stride = 0x530;
 static const unsigned finish_timer = 0x800a7400, racer_finished = 0x800dae20 + 0x35c;
 static uint16_t canonical_vram[1024 * 512];
 static unsigned cache_saved;
+static unsigned ram_backups;
+void *view_memcpy(void *dst, const void *src, size_t size) {
+  if (src == psxM && size == 0x200000) ++ram_backups;
+  return memcpy(dst, src, size);
+}
 static const unsigned native_view = 0x800e2cb0, native_ot = 0x80020070;
 static const unsigned snow_buffers[] = {0x80056000, 0x80057000};
 static const unsigned snow_position = 30 | (0xffe0u << 16);
@@ -200,6 +205,10 @@ static void simulate_hud(psxRegisters *regs, enum blockExecCaller caller) {
   }
   regs->pc = regs->GPR.n.ra;
 }
+static void simulate_view(psxRegisters *regs, enum blockExecCaller caller) {
+  if (sled_view_transaction == 1) simulate_hud(regs, caller);
+  else simulate_world(regs, caller);
+}
 static void pane(unsigned x, unsigned right, unsigned y, unsigned bottom) {
   gpu.ex_regs[3] = 0xe3000000 | x | (y << 10);
   gpu.ex_regs[4] = 0xe4000000 | (bottom << 10) | right;
@@ -298,6 +307,31 @@ int main(void) {
   sled_view_present();
   assert(native_submissions == 5 && !sled_view_status(7) && !sled_view_status(9));
   word(0x800c34e0, 0);
+
+  // World rendering starts from an earlier capture. The backup must instead
+  // reflect the live state at presentation, even after a failed HUD call.
+  stub_cpu.ExecuteBlock = simulate_view;
+  for (unsigned frame = 0; frame < 3; ++frame) {
+    fail_guest = frame == 1;
+    word(0x800c1f18 + 0x1ff0, 0);
+    sled_view_configure(0, 7);
+    sled_view_begin();
+    psxRegs.pc = 0x80014e88;
+    assert(!sled_view_pc(&psxRegs));
+    psxM[42] = 10 + frame;
+    word(0x800c1f58, 0x80010000);
+    word(0x800c1f18 + 0x1ff0, 7);
+    memcpy(saved_ram, psxM, 0x200000);
+    psxRegisters before = psxRegs;
+    struct psx_gpu saved = gpu;
+    ram_backups = hud_draws = 0;
+    sled_view_present();
+    assert(!sled_view_status(9) && hud_draws == !fail_guest);
+    assert(!memcmp(psxM, saved_ram, 0x200000) && !memcmp(&before, &psxRegs, sizeof(before)));
+    assert(!memcmp(&gpu, &saved, sizeof(saved)) && !canonical_vram[0] && !cache_saved);
+    assert(ram_backups == 1);
+  }
+  fail_guest = 0;
 
   sled_view_configure(0, 2 | 16); sled_view_begin();
   psxRegs.pc = 0x8003c45c;
@@ -426,10 +460,11 @@ int main(void) {
   gpu.screen.w = 512; gpu.screen.h = 256;
   struct psx_gpu split_gpu = gpu;
   split_hud = 1;
-  hud_draws = 0;
+  ram_backups = hud_draws = 0;
   sled_view_present();
   split_hud = 0;
   assert(hud_draws == 4 && sled_view_status(7) == 0);
+  assert(ram_backups == 1);
   assert(!memcmp(psxM, saved_ram, 0x200000) && !memcmp(&gpu, &split_gpu, sizeof(gpu)));
   free(saved_ram);
   word(0x800c34e0, 1); calls = 0;

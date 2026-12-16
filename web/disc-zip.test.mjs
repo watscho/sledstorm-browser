@@ -57,6 +57,21 @@ test('the disc comes out as the player\'s own files would: the CUE, then its tra
   assert.deepEqual(finder.map(file => file.name), ['Disc.cue', 'data.bin', 'été 02.bin'.normalize('NFC')]);
 });
 
+test('only stored tracks can retain archive slices after reading the CUE', async t => {
+  const zip = archiveFile(named('zip -0 -r: stored, the CUE in a folder'));
+  const OriginalFile = globalThis.File;
+  const sliced = new WeakSet();
+  globalThis.File = class extends OriginalFile {
+    constructor(parts, ...args) {
+      super(parts, ...args);
+      if (parts.some(part => part instanceof Blob)) sliced.add(this);
+    }
+  };
+  t.after(() => { globalThis.File = OriginalFile; });
+  const files = await readDiscZip(zip);
+  assert.deepEqual(files.map(file => sliced.has(file.data)), [false, true, true]);
+});
+
 /** Each entry's method, by the last segment of its name in NFC and lower case, from the central directory. */
 function methodsOf(bytes) {
   const methods = new Map();

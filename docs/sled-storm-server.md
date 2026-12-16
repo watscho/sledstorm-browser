@@ -1,28 +1,29 @@
 # Sled Storm Server
 
 The macOS app is a self-contained launcher for Apple Silicon with a
-minimum of **macOS 15**. It bundles Node.js, Chromium and
-`cloudflared`. Single Player runs in your browser. The Multiplayer server
+minimum of **macOS 15**. It bundles Node.js and Chromium.
+This release runs local rooms without a public tunnel. Single Player runs in your browser. The Multiplayer server
 runs a dedicated room with four controller seats for browser players.
 
 ## Downloads
 
-The [1.4.0 release](https://github.com/watscho/sledstorm-browser/releases/tag/v1.4.0)
+The [1.5.0 release](https://github.com/watscho/sledstorm-browser/releases/tag/v1.5.0)
 provides these Apple Silicon builds for macOS 15 or later.
 
 | File | Use it for |
 | --- | --- |
-| `Sled-Storm-Server-1.4.0-macos-arm64.dmg` | Open the disk image and drag the app into **Applications**. |
-| `Sled-Storm-Server-1.4.0-macos-arm64.zip` | Extract the ZIP and move **Sled Storm Server.app** into **Applications**. |
-| `Sled-Storm-Server-1.4.0-sea-macos-arm64.zip` | Extract the standalone executable and its `resources/` folder together for [terminal hosting](#run-sea-from-the-terminal). |
+| [Sled-Storm-Server-1.5.0-macos-arm64.dmg](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.0/Sled-Storm-Server-1.5.0-macos-arm64.dmg) | Open the disk image and drag the app into **Applications**. |
+| [Sled-Storm-Server-1.5.0-macos-arm64.zip](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.0/Sled-Storm-Server-1.5.0-macos-arm64.zip) | Extract the ZIP and move **Sled Storm Server.app** into **Applications**. |
+| [Sled-Storm-Server-1.5.0-sea-macos-arm64.zip](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.0/Sled-Storm-Server-1.5.0-sea-macos-arm64.zip) | Extract the standalone executable and its `resources/` folder together for [terminal hosting](#run-sea-from-the-terminal). |
 
-Verify downloaded files by running `shasum -a 256 -c SHA256SUMS.txt` in the
-folder containing the three builds and the checksum file. Compare the hash
-of an individual download with its line in that file.
+Download [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.0/SHA256SUMS) and run
+`shasum -a 256 Sled-Storm-Server-1.5.0-macos-arm64.dmg` in the download folder.
+For a ZIP, substitute its filename. Compare the entire hash with the matching line.
+The app has an ad-hoc signature and no Apple notarization.
 
 ## First run
 
-1. Open `Sled-Storm-Server-1.4.0-macos-arm64.dmg` and drag **Sled Storm
+1. Open `Sled-Storm-Server-1.5.0-macos-arm64.dmg` and drag **Sled Storm
    Server** into **Applications**. Eject the disk image after copying.
 2. Open **Sled Storm Server** from **Applications** and choose the folder
    holding the
@@ -33,21 +34,20 @@ of an individual download with its line in that file.
 4. For **Multiplayer**, choose a [disc policy](#disc-policy) and a **Race
    view**, then click **Start Server**. The game opens in the default
    browser when the room is ready. Use **Join
-   Room** to open it again and **Copy Invite** when the public link is ready.
+   Room** to open it again on this Mac.
 
 The mode selector, game folder and controls stay in the same window.
 Multiplayer adds the disc policy, progression and race view. **Quit server**
 works in either mode. **Stop Server** stays visible while a room is running.
 
-If macOS blocks the first launch with an unidentified-developer alert, you
-can allow this copy in **System Settings → Privacy & Security → Open Anyway**
-after confirming you trust its source. [Apple's first-launch instructions](https://support.apple.com/en-us/102445)
+If macOS blocks a launch, keep security protections enabled and check
+the file and its source. [Apple first-launch guidance](https://support.apple.com/en-us/102445)
 
-Closing the app window or pressing **⌘Q** stops the room, tunnel and local
+Closing the app window or pressing **⌘Q** stops the room and local
 game service before the app exits. If players are connected or have a
 reserved controller, the app asks before disconnecting them. Cancel to
 keep the window and room open. The control listener stays on loopback.
-Keep the private game invitation within your group.
+There is no public invitation in this release.
 
 ## Disc policy
 
@@ -59,16 +59,16 @@ Keep the private game invitation within your group.
 Either policy keeps the dedicated room available. The emulator on the
 host still uses the host's disc. The shared download checks 8 MiB chunks
 and can resume at the same address if the browser stores progress.
-On a new Quick Tunnel address, select the saved ZIP again. Change the
+Change the
 disc folder, policy or room options while the room is stopped.
 
 ## Manage the room
 
 | Control | Effect |
 | --- | --- |
-| **Start Server** | Prepare the disc, open a room and start the public tunnel. If the tunnel is unavailable, play on the host still works and Start Server can retry the address. |
-| **Stop Server** | Close the room and tunnel. Single Player remains available. Starting again creates new links. |
-| **Quit server** | Stop the room, tunnel and local game service. The button is beside **Stop Server**. |
+| **Start Server** | Prepare the disc and open a local room. |
+| **Stop Server** | Close the local room. Single Player remains available. |
+| **Quit server** | Stop the room and local game service. The button is beside **Stop Server**. |
 
 When a player is connected or has a reserved controller, the panel asks
 for confirmation before interrupting the room. Room options include
@@ -93,7 +93,7 @@ npm run build:sea --prefix server
 
 Open the browser panel with `./dist/sea/SledStormServer panel`. In the
 panel, choose the game folder and disc policy, click **Start Server**,
-and copy the invitation when the public address is ready.
+then open the local game.
 
 To host from the terminal, point `configure` at the folder containing
 your PAL CUE and BIN files. This example uses `game/` and asks each
@@ -104,7 +104,6 @@ guest to provide their own copy.
 ./dist/sea/SledStormServer panel
 ./dist/sea/SledStormServer start
 ./dist/sea/SledStormServer status
-./dist/sea/SledStormServer invitation
 ```
 
 The `panel` command starts the server in the background. Closing the

@@ -54,11 +54,11 @@ async function signingTargets(app) {
   return [{ path: server, jit: true }, ...leaves, ...helperApps, { path: framework }, { path: browser }, { path: app }];
 }
 
-export async function packagedCodeHashes(app, browserPin) {
+export async function packagedCodeHashes(app, browserPin, includeTunnel = true) {
   const resources = join(app, 'Contents', 'Resources');
   const browser = join(resources, 'chromium', 'Chromium.app');
   return {
-    cloudflared: await sha256File(join(resources, 'bin', 'cloudflared')),
+    ...(includeTunnel ? { cloudflared: await sha256File(join(resources, 'bin', 'cloudflared')) } : {}),
     chromiumLauncher: await sha256File(join(browser, browserPin.executable)),
     chromiumFramework: await sha256File(join(browser, browserPin.framework)),
   };

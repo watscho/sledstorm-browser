@@ -58,7 +58,8 @@ recent deleted checkpoint can be restored.
 Saving and loading need a synchronized solo session. An additional
 connected or reserved controller, multiplayer race or attract demo can
 pause these actions. The library explains the current restriction.
-Autosave pauses while the library is open.
+Autosave pauses while the library is open. Automatic checkpoints omit
+screenshots to avoid interrupting play. Manual saves still request a preview.
 
 - The Python workflow opens a fresh solo room for the loaded checkpoint.
   Share its fresh invitation if you continue playing together.
@@ -69,7 +70,7 @@ Use **Export file** to back up or move a `.sledsave` and **Import save** to
 verify it before choosing a destination slot. A checkpoint must match
 the disc, BIOS/HLE and pinned emulator build. Files are limited to
 6 MiB with bounded decompression. A save contains the checkpoint,
-metadata and preview. Keep the disc and BIOS separately.
+metadata and an optional preview. Keep the disc and BIOS separately.
 
 Browser checkpoints belong to their origin. Export before clearing site
 data or switching to another browser or address.

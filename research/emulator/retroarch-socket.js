@@ -7,6 +7,8 @@ Module.sledInstallNetplay = (role, socket, endpoint, netplayPort, room, stream =
   let scheduled;
   let recoveryTasks;
   let recoveryTaskId = 0;
+  let previousRun;
+  let expedited = false;
   let lastCallbackAt = performance.now();
   Module.sledResumeReplay = () => {
     if (!Module.sledNetplayActive || !Module.sledReplayPending) return false;
@@ -14,6 +16,9 @@ Module.sledInstallNetplay = (role, socket, endpoint, netplayPort, room, stream =
     if (!Module.sledReplayPending) Module.sledAfterFrame?.();
     return true;
   };
+  const canWake = () => Module.sledNetplayActive && Module.sledDedicatedClient &&
+    !document.hidden && !Module.sledCatchup && !Module.sledReplayPending &&
+    !Module.sledPaintWideFrame && Module.sledCanWake?.();
   const schedule = callback => {
     scheduled?.cancel?.();
     const catchup = Module.sledCatchup;
@@ -25,7 +30,18 @@ Module.sledInstallNetplay = (role, socket, endpoint, netplayPort, room, stream =
       lastCallbackAt = performance.now();
       callback();
     };
-    if ((catchup || Module.sledReplayPending) && !hidden) {
+    // A server marker can precede the pads. Check both cursors, and return
+    // to the normal scheduler after one early step even if the queue persists.
+    let drain = false;
+    if (Module.sledCanWake) {
+      const frame = Module._sled_netplay_status(2);
+      const behind = Module._sled_netplay_status(5);
+      drain = !expedited && frame === previousRun + 1 && behind >= 2 && behind <= 5 &&
+        Module._sled_netplay_status(6) >= frame + 2 && canWake();
+      previousRun = frame;
+    }
+    expedited = drain;
+    if ((drain || catchup || Module.sledReplayPending) && !hidden) {
       // Yield between frames without the minimum delay of nested timeouts.
       if (!recoveryTasks) {
         recoveryTasks = new MessageChannel();
@@ -58,10 +74,25 @@ Module.sledInstallNetplay = (role, socket, endpoint, netplayPort, room, stream =
     if (!scheduled) return;
     schedule(scheduled.callback);
   };
+  // Promote the existing callback. Only RetroArch can submit a pad or advance
+  // a frame, including when a key arrives after this frame's pad was sent.
+  Module.sledWakeNetplay = () => {
+    const pending = scheduled;
+    if (!pending || pending.taskId || pending.inputQueued || !canWake()) return;
+    pending.inputQueued = true;
+    queueMicrotask(() => {
+      pending.inputQueued = false;
+      if (scheduled === pending && canWake()) {
+        expedited = true;
+        pending.run();
+      }
+    });
+  };
   MainLoop.requestAnimationFrame = schedule;
   document.addEventListener('visibilitychange', reschedule);
   socket.addEventListener('close', () => {
     Module.sledNetplayActive = false;
+    delete Module.sledWakeNetplay;
     document.removeEventListener('visibilitychange', reschedule);
     MainLoop.requestAnimationFrame = animationFrame;
     if (recoveryTasks) {

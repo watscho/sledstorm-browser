@@ -7,10 +7,10 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { distRoot, repoRoot, serverRoot, sha256File } from './lib.mjs';
 
-export async function buildBundle() {
+export async function buildBundle(directory = distRoot) {
   const version = (await readFile(join(repoRoot, 'VERSION'), 'utf8')).trim();
-  const outfile = join(distRoot, 'server.cjs');
-  await mkdir(distRoot, { recursive: true });
+  const outfile = join(directory, 'server.cjs');
+  await mkdir(directory, { recursive: true });
   const result = await build({
     absWorkingDir: repoRoot,
     entryPoints: [join(serverRoot, 'src', 'entry.ts')],
@@ -25,6 +25,7 @@ export async function buildBundle() {
     alias: { ws: join(serverRoot, 'node_modules', 'ws') },
     define: {
       __APP_VERSION__: JSON.stringify(version),
+      __LOCAL_DESKTOP__: JSON.stringify(process.env.SLED_DESKTOP_RELEASE === '1'),
       // ws tries optional native add-ons unless told not to. An executable
       // without node_modules must take the pure JavaScript path.
       'process.env.WS_NO_BUFFER_UTIL': '"1"',
@@ -48,7 +49,7 @@ export async function buildBundle() {
   const copies = inputs.filter(path => path.endsWith('ws/lib/websocket.js'));
   if (copies.length !== 1) throw new Error(`Expected exactly one bundled copy of ws, found: ${copies.join(', ') || 'none'}`);
 
-  await writeFile(join(distRoot, 'server.meta.json'), JSON.stringify(result.metafile));
+  await writeFile(join(directory, 'server.meta.json'), JSON.stringify(result.metafile));
   return { outfile, version, sha256: await sha256File(outfile), inputs: inputs.length, bytes: output.bytes };
 }
 

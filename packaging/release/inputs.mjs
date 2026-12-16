@@ -1,0 +1,52 @@
+// Read exactly the 16 files previously reviewed and published for Linux.
+import { createHash } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readJson, repoRoot } from '../../server/scripts/lib.mjs';
+import { assetPaths } from '../windows/private-inputs.mjs';
+import { checkPrebuilt, verifyDigest } from '../windows/payload.mjs';
+
+const revision = '1f490174d6466cb0470da8835b71db0bc258f7ce';
+const inputRoot = 'https://raw.githubusercontent.com/watscho/sledstorm-browser/' + revision + '/inputs/';
+
+export function inputURL(name) {
+  if (!/^[\w.-]+(\/[\w.-]+)*$/.test(name) || name.split('/').some(part => part.startsWith('.')))
+    throw new Error('Invalid release input name');
+  return inputRoot + name;
+}
+
+export function acceptInput(name, bytes, expected) {
+  verifyDigest(name, createHash('sha256').update(bytes).digest('hex'), expected);
+}
+
+export function requireInputs(inputs) {
+  const spec = [...inputs].map(([key, value]) => [key, value.sha256]).sort();
+  acceptInput('desktop input list', JSON.stringify(spec),
+    'a6ae743ac034baf64f1df1591f5ab76c7024b62539792102126e271eec9a1174');
+}
+
+async function provision() {
+  const env = process.env;
+  if (env.GITHUB_ACTIONS !== 'true' || env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+      env.GITHUB_REPOSITORY !== 'watscho/sledstorm-browser' || env.GITHUB_REF !== 'refs/heads/main' ||
+      env.GITHUB_ACTOR !== 'watscho' || env.GITHUB_TRIGGERING_ACTOR !== 'watscho')
+    throw new Error('Run from the owner desktop release workflow');
+  const inputs = await assetPaths();
+  requireInputs(inputs);
+  const target = join(repoRoot, 'inputs');
+  await mkdir(target);
+  for (const [name, {sha256}] of inputs) {
+    const response = await fetch(inputURL(name), {redirect: 'error', signal: AbortSignal.timeout(90000)});
+    if (!response.ok) throw new Error('Release input unavailable: ' + name);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    acceptInput(name, bytes, sha256);
+    const file = join(target, name);
+    await mkdir(dirname(file), {recursive: true});
+    await writeFile(file, bytes, {flag: 'wx'});
+  }
+  await checkPrebuilt(await readJson(join(target, 'native-build.json')));
+  console.log('Verified all 16 release inputs and native patch pins for ' + revision);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await provision();

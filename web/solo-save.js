@@ -25,20 +25,22 @@ export function trackSoloSave(emulator, storage, canSave, beforeExit, notify, re
   let pending, stopped = false;
   let displayedAvailability;
   let loading = false;
-  async function capture() {
+  async function capture({ manual = false } = {}) {
     if (loading || !canSave()) throw new Error('Wait until you are playing alone to save a checkpoint.');
     const { Module, gameManager } = emulator;
     const savedAt = Date.now();
     const state = captureState(Module, gameManager.functions.saveStateInfo);
-    const gameSettings = settings();
-    let timeout, preview;
+    const source = { state, preview: new Uint8Array(), savedAt, settings: settings() };
+    // Software screenshot processing can block several console steps after the request returns.
+    if (!manual) return source;
+    let timeout;
     try {
-      preview = await Promise.race([capturePreview(emulator), new Promise((_, reject) => {
+      source.preview = await Promise.race([capturePreview(emulator), new Promise((_, reject) => {
         timeout = setTimeout(() => reject(new Error('Preview timed out')), 3500);
       })]);
-    } catch { preview = new Uint8Array(); }
+    } catch { /* The checkpoint is usable without a preview. */ }
     finally { clearTimeout(timeout); }
-    return { state, preview, savedAt, settings: gameSettings };
+    return source;
   }
   async function save() {
     if (pending) await pending.catch(() => {});
@@ -68,7 +70,7 @@ export function trackSoloSave(emulator, storage, canSave, beforeExit, notify, re
     storage, mode, playing: true, opener: mode === 'save' ? button : loadButton,
     canCapture: () => !loading && canSave(), canLoad: () => !loading && canSave(),
     unavailableReason, keepsRoom,
-    capture: async () => { if (pending) await pending; return capture(); },
+    capture: async () => { if (pending) await pending; return capture({ manual: true }); },
     async load(record) {
       if (loading || !canSave()) throw new Error('Wait until you are playing alone to load a save.');
       await save();

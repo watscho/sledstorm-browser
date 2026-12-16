@@ -8,6 +8,29 @@ const toRetroPad = [2, null, null, 3, 4, 7, 5, 6, 12, 13, 10, 11, 9, 8, 0, 1];
 const guestSeatStores = ['sessionStorage', 'localStorage'];
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 
+// PAL SLES-02194 multitap. Before executing a step the serial reply is
+// part of the preceding console state, including on a nested rewind.
+// The fourth driver already sees that reply during the normal poll.
+export function advancePalSteering(ram) {
+  if (ram.byteLength !== 0x200000) return;
+  const view = new DataView(ram.buffer, ram.byteOffset, ram.byteLength);
+  const word = address => view.getInt32(address, true);
+  const half = address => view.getUint16(address, true);
+  if (word(0xd6980) !== 1 || word(0xd6a10) !== 4 || word(0xdb198) <= 0 ||
+      word(0xc3ca0) || word(0xc34e0) || half(0xec260) !== 0x5a80 || half(0xdac58) !== 0x8000) return;
+  // Validate the entire packet before touching any driver's held bits.
+  for (let seat = 0; seat < 4; seat++) {
+    if (half(0xec262 + 8 * seat) !== 0x5a41 || half(0xdac5a + 8 * seat) !== 0x4100 ||
+        word(0xda9f8 + 20 * seat) !== 0x20401 || word(0xda9fc + 20 * seat) !== seat) return;
+  }
+  const steering = 0xa0;
+  for (let seat = 0; seat < 3; seat++) {
+    const held = 0xdaa00 + 20 * seat;
+    const reply = ram[0xec264 + 8 * seat];
+    ram[held] = (ram[held] & ~steering) | (~reply & steering);
+  }
+}
+
 function netplayEndpoint() {
   const endpoint = new URL('/netplay', location.href);
   endpoint.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -241,26 +264,44 @@ export async function prepareNetplay(emulator, {
   }
 }
 
-export function driveRetroPad(emulator, { keyMap, gamepadIndex, gamepadProfiles }, controller = () => 0) {
+export function driveRetroPad(emulator, { keyMap, gamepadIndex, gamepadProfiles, wakeInput, bufferSteering }, controller = () => 0) {
   const { gameManager: manager, elements } = emulator;
   let keyboard = 0xffff;
   let last = 0xffff;
   let previousController = controller();
   manager.setKeyboardEnabled(false);
   manager.simulateInput = () => {}; // The lobby owns keyboard and gamepad bindings.
-  const release = () => { keyboard = 0xffff; };
+  let pending = 0, expires = 0;
+  const release = () => { keyboard = 0xffff; pending = 0; };
   window.addEventListener('blur', release);
   document.addEventListener('visibilitychange', release);
   elements.parent.addEventListener('focusout', release);
   const game = document.querySelector('#game');
+  const active = () => document.hasFocus() && !document.hidden && !document.querySelector('dialog[open]');
+  if (bufferSteering) {
+    // A scheduled callback can run after this step's pad was already sent.
+    // Only the native input poll can consume a missed keyboard edge.
+    emulator.Module.sledReadSteering = buttons => {
+      const direction = pending;
+      pending = 0;
+      if (!direction || (buttons & 0xc0) || performance.now() > expires || !active() || !bufferSteering()) return 0;
+      return direction;
+    };
+  }
   game.addEventListener('focusout', release);
   for (const type of ['keydown', 'keyup']) {
     game.addEventListener(type, event => {
       if (event.target.closest?.('input,select,textarea,button,[contenteditable="true"]')) return;
       const bit = keyMap[event.code];
       if (bit === undefined) return;
+      const previous = keyboard;
       if (type === 'keyup') keyboard |= 1 << bit;
       else if (!event.metaKey && !event.altKey) keyboard &= ~(1 << bit);
+      if (bufferSteering && type === 'keydown' && keyboard !== previous && (bit === 7 || bit === 5)) {
+        pending = active() && bufferSteering() ? 1 << toRetroPad[bit] : 0;
+        expires = performance.now() + 80;
+      }
+      if (wakeInput && keyboard !== previous && active()) wakeInput();
       event.preventDefault();
       event.stopImmediatePropagation();
     }, true);
@@ -268,7 +309,9 @@ export function driveRetroPad(emulator, { keyMap, gamepadIndex, gamepadProfiles 
   return () => {
     const slot = controller();
     if (slot !== previousController) last = 0xffff;
-    const pad = document.hasFocus() && !document.hidden && !document.querySelector('dialog[open]')
+    const focused = active();
+    if (!focused || slot !== previousController) pending = 0;
+    const pad = focused
       ? sampleGamepad(keyboard, gamepadIndex?.(), gamepadProfiles) : 0xffff;
     const changed = pad ^ last;
     for (let bit = 0; bit < 16; bit++) {

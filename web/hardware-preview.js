@@ -75,17 +75,41 @@ export function enableHardwarePreview(module, game, options) {
   };
   module.sledWideGpuHud = (background, stock, width) => {
     const buffer = module.HEAPU8.buffer;
-    const before = new Uint16Array(buffer, background, width * HEIGHT);
-    const after = new Uint16Array(buffer, stock, 1024 * HEIGHT);
-    for (let y = 0; y < HEIGHT; ++y) {
-      for (let x = 0; x < width; ++x) {
-        const index = y * width + x;
-        const color = after[y * 1024 + x];
-        colors[index] = color === before[index] ? 0
-          : 0xff000000 | ((color & 0x7c00) << 9) | ((color & 0x03e0) << 6) | ((color & 31) << 3);
+    // A successful world submission has already cleared the overlay.
+    // Walk aligned buffers in pairs, keeping the mask bit in comparisons.
+    let left = width, right = -1, top = HEIGHT, bottom = -1;
+    colors.fill(0);
+    function paint(x, y, color) {
+      colors[y * width + x] = 0xff000000 | ((color & 0x7c00) << 9) | ((color & 0x03e0) << 6) | ((color & 31) << 3);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = y;
+    }
+    if (!((background | stock) & 3) && !(width & 1)) {
+      const pairs = new Uint32Array(buffer);
+      for (let y = 0; y < HEIGHT; ++y) {
+        const src = (background >>> 2) + y * (width >> 1);
+        const dst = (stock >>> 2) + y * 512;
+        for (let k = 0; k < (width >> 1); ++k) {
+          const pair = pairs[dst + k];
+          const delta = pairs[src + k] ^ pair;
+          if (!delta) continue;
+          if (delta & 0xffff) paint(2 * k, y, pair);
+          if (delta >>> 16) paint(2 * k + 1, y, pair >>> 16);
+        }
+      }
+    } else {
+      const before = new Uint16Array(buffer, background, width * HEIGHT);
+      const after = new Uint16Array(buffer, stock, 1024 * HEIGHT);
+      for (let y = 0; y < HEIGHT; ++y) {
+        for (let x = 0; x < width; ++x) {
+          const color = after[y * 1024 + x];
+          if (color !== before[y * width + x]) paint(x, y, color);
+        }
       }
     }
-    context.putImageData(pixels, 0, 0);
+    if (right >= 0) context.putImageData(pixels, 0, 0, left, top, right - left + 1, bottom - top + 1);
   };
   module.sledWideGpuVisibility = visible => {
     layer.hidden = !visible;

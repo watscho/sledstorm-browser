@@ -1,9 +1,27 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { checkFiles } from '../scripts/macos-release.mjs';
+import { checkNativePatches } from '../scripts/stage-resources.mjs';
+
+test('release staging accepts current native sources and rejects stale or incomplete builds', async () => {
+  const patches: Record<string, string> = {};
+  for (const file of ['tools/prepare-emulator-native.py', 'research/emulator/sled-enhanced.c',
+    'research/emulator/sled-view.c', 'research/emulator/sled-view.h']) {
+    const bytes = await readFile(new URL('../../' + file, import.meta.url));
+    patches[file] = createHash('sha256').update(bytes).digest('hex');
+  }
+  await checkNativePatches({ patches });
+  const view = 'research/emulator/sled-view.c';
+  patches[view] = '0'.repeat(64);
+  await assert.rejects(checkNativePatches({ patches }), /sled-view\.c.*rebuild/i);
+  delete patches[view];
+  await assert.rejects(checkNativePatches({ patches }), /rebuild/i);
+  await assert.rejects(checkNativePatches({}), /rebuild/i);
+});
 
 test('RELEASE-01 requires the expected manifest and notices as regular files', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sled-release-test-'));
