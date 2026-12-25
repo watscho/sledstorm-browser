@@ -79,7 +79,35 @@ static bool sled_wide_geometry;
    }
 #endif''')
     text = once(text, '   psxRegs.stop = 0;\n   psxCpu->Execute(&psxRegs);',
-                '   sled_view_begin();\n   psxRegs.stop = 0;\n   psxCpu->Execute(&psxRegs);\n   sled_view_present();')
+                '   sled_view_begin();\n   psxRegs.stop = 0;\n   psxCpu->Execute(&psxRegs);\n   sled_view_present();\n   sled_flush_audio();')
+    # The audio driver may pause until the browser has played enough. Hand a
+    # step's sound over after the step, so that nothing inside it can pause.
+    text = once(text, '''static void snd_feed(void *buf, int bytes)
+{
+   if (audio_batch_cb != NULL)
+      audio_batch_cb(buf, bytes / 4);
+}
+''', '''static int16_t sled_audio[2 * 16384];
+static size_t sled_audio_frames;
+
+static void snd_feed(void *buf, int bytes)
+{
+   const size_t frames = bytes / 4;
+   if ((sled_audio_frames + frames) * 4 > sizeof(sled_audio))
+      return;
+   memcpy(sled_audio + 2 * sled_audio_frames, buf, frames * 4);
+   sled_audio_frames += frames;
+}
+
+static void sled_flush_audio(void)
+{
+   const size_t frames = sled_audio_frames;
+   sled_audio_frames = 0;
+   if (audio_batch_cb != NULL && frames)
+      audio_batch_cb(sled_audio, frames);
+}
+
+''')
     text = once(text, '   video_cb((vout_fb_dirty || !vout_can_dupe) ? vout_buf_ptr : NULL,', '''#ifdef __EMSCRIPTEN__
    if (!sled_view_hold_frame()) {
    const uint16_t *wide = sled_view_wide_frame();
@@ -168,7 +196,7 @@ bool sled_unserialize_checkpoint(const void *data, size_t size)
         0x8005f344, 0x80064128, 0x800650fc, 0x80051520, 0x80051680,
         0x80051b38, 0x80051c20, 0x80061eb0, 0x80062948, 0x80062950,
         0x80060dec, 0x8006126c, 0x8006159c, 0x80061940, 0x80061d14,
-        0x8007ec9c, 0x8007f2c0, 0x8007f8c4, 0x8007fe7c,
+        0x8007ec9c, 0x8007f2c0, 0x8007f8c4, 0x8007fe7c, 0x8008044c,
     )
     hook_base = min(hook_pcs) & ~127
     hook_words = {}
@@ -177,9 +205,54 @@ bool sled_unserialize_checkpoint(const void *data, size_t size)
         hook_words[word] = hook_words.get(word, 0) | (1 << bit)
     hook_table = '\n'.join(f'\t[{word}] = 0x{mask:08x}u,' for word, mask in sorted(hook_words.items()))
     text = once(text, 'static inline void execI_(u8 **memRLUT, psxRegisters *regs) {\n\tu32 pc = regs->pc;',
-                f'''#include "../frontend/sled-view.h"
+                '''#include "../frontend/sled-view.h"
 
-static const u32 sled_view_hook_words[] = {{
+/* VSync() at 0x80080424 spins here for two fifths of a race. Until the
+ * next event a pass changes only its timeout and the clock. Take every
+ * pass that ends before that event in one step, which leaves the console
+ * in the state it would have reached anyway. */
+#define SLED_VSYNC_WAIT 0x8008044cu
+static void sled_skip_vsync_wait(psxRegisters *regs) {
+\tstatic const u32 loop[] = {
+\t\t0x8fa20010, 0x00000000, 0x2442ffff, 0xafa20010, 0x8fa20010, 0x00000000, 0x1443000b, 0x00000000,
+\t\t0x3c048001, 0x0c022063, 0x2484280c, 0x0c02012f, 0x00002021, 0x24040003, 0x0c020133, 0x00002821,
+\t\t0x0802012b, 0x00000000, 0x3c02800b, 0x8c429560, 0x00000000, 0x0044102a, 0x1440ffe9, 0x00000000,
+\t};
+\tenum { PASS = 14 };
+\tconst u32 timeout_at = regs->GPR.n.sp + 16;
+\tu8 *stack = (timeout_at & 0x1ffffc03u) == 0x1f800000u ? (u8 *)psxH + (timeout_at & 0x3ff) :
+\t\t(timeout_at & 0x1fe00003u) == 0 ? (u8 *)psxM + (timeout_at & 0x1fffff) : NULL;
+\tu32 timeout, vblanks, irqs;
+\tint i;
+\tif (!stack || !regs->subCycleStep || memcmp(psxM + (SLED_VSYNC_WAIT & 0x1fffff), loop, sizeof(loop)) ||
+\t    regs->GPR.n.v1 != 0xffffffffu || regs->dloadReg[0] || regs->dloadReg[1] ||
+\t    (psxHu32(0x1070) & psxHu32(0x1074)))
+\t\treturn;
+\tmemcpy(&vblanks, psxM + 0xa9560, 4);
+\tif ((s32)vblanks >= (s32)regs->GPR.n.a0)
+\t\treturn;
+\ts32 left = regs->psxNextsCounter + regs->psxNextCounter - regs->cycle;
+\tfor (i = 0, irqs = regs->interrupt; irqs; i++, irqs >>= 1)
+\t\tif ((irqs & 1) && (s32)(regs->event_cycles[i] - regs->cycle) < left)
+\t\t\tleft = regs->event_cycles[i] - regs->cycle;
+\tif (left <= 1)
+\t\treturn;
+\tconst u64 step = (u64)PASS * regs->subCycleStep;
+\tu64 passes = (((u64)(left - 1) << 16 | 0xffff) - regs->subCycle) / step;
+\tmemcpy(&timeout, stack, 4);
+\tif (!passes || (s32)timeout <= 1)
+\t\treturn;
+\tif (passes >= timeout)
+\t\tpasses = timeout - 1;
+\tconst u64 clock = regs->subCycle + passes * step;
+\tregs->cycle += clock >> 16;
+\tregs->subCycle = clock & 0xffff;
+\ttimeout -= passes;
+\tmemcpy(stack, &timeout, 4);
+\tregs->GPR.n.v0 = 1;
+}
+
+''' + f'''static const u32 sled_view_hook_words[] = {{
 {hook_table}
 }};
 
@@ -188,9 +261,37 @@ static inline void execI_(u8 **memRLUT, psxRegisters *regs) {{
 \tconst u32 offset = pc - 0x{hook_base:08x}u;
 \tconst u32 hook_word = offset >> 7;
 \tif (hook_word < sizeof(sled_view_hook_words) / sizeof(sled_view_hook_words[0]) &&
-\t    !(offset & 3) && (sled_view_hook_words[hook_word] & (1u << ((offset >> 2) & 31))) &&
-\t    sled_view_pc(regs))
-\t\treturn;''')
+\t    !(offset & 3) && (sled_view_hook_words[hook_word] & (1u << ((offset >> 2) & 31)))) {{
+\t\tif (pc == SLED_VSYNC_WAIT)
+\t\t\tsled_skip_vsync_wait(regs);
+\t\telse if (sled_view_pc(regs))
+\t\t\treturn;
+\t}}''')
+    # Keep one instruction body for PAL hooks, cycles and delayed loads.
+    # Call the common handlers directly instead of through the Wasm table.
+    # The current table wins if PCSX changed a handler at run time.
+    hot = {0: 'psxSPECIAL', 4: 'psxBEQ', 5: 'psxBNE', 9: 'psxADDIU',
+           12: 'psxANDI', 13: 'psxORI', 15: 'psxLUI', 33: 'psxLH',
+           35: 'psxLW', 36: 'psxLBU', 37: 'psxLHU', 41: 'psxSH', 43: 'psxSW'}
+    cases = '\n'.join(f'\tcase {op}: if (psxBSC[{op}] == {fn}) {{ {fn}(regs, regs->code); return; }} break;'
+                      for op, fn in hot.items())
+    text = once(text, '''\tregs->code = fetch(regs, memRLUT, pc);
+\tpsxBSC[regs->code >> 26](regs, regs->code);
+}
+
+static inline void execIbp''', f'''\tif (fetch == fetchNoCache)
+\t\tregs->code = fetchNoCache(regs, memRLUT, pc);
+\telse if (fetch == fetchICache)
+\t\tregs->code = fetchICache(regs, memRLUT, pc);
+\telse
+\t\tregs->code = fetch(regs, memRLUT, pc);
+\tswitch (regs->code >> 26) {{
+{cases}
+\t}}
+\tpsxBSC[regs->code >> 26](regs, regs->code);
+}}
+
+static inline void execIbp''')
     text = once(text, '} ICache[256];', '''} ICache[256];
 static struct cache_entry sled_saved_icache[256];
 void sled_view_cache_save(int restore) {
@@ -338,9 +439,71 @@ void sled_renderer_set_wide_edges(int enabled) { sled_wide_edges = enabled; }
         path.write_text(text)
     # Ordinary savestates retain upstream compatibility fixups. A network
     # checkpoint comes from this same core and must retain the saved timing.
+    path = CORE / 'plugins/dfsound/freeze.c'
+    text = once(original(path), 'static void save_channel(SPUCHAN_orig *d, const SPUCHAN *s, int ch)', '''unsigned sled_voice_starts(void)
+{
+ unsigned mask = 0;
+ for (int ch = 0; ch < MAXCHAN; ++ch)
+  mask |= (unsigned)spu.s_chan[ch].bStarting << ch;
+ return mask;
+}
+
+void sled_restore_voice_starts(unsigned mask)
+{
+ for (int ch = 0; ch < MAXCHAN; ++ch)
+  spu.s_chan[ch].bStarting = (mask >> ch) & 1;
+}
+
+/* FeedXA restored the queue from a temporary SPU freeze buffer. For the
+ * next save, point at the long-lived decoder used during normal playback. */
+void sled_restore_xa_source(const xa_decode_t *current)
+{
+ extern int sled_loading_checkpoint;
+ if (sled_loading_checkpoint)
+  spu.xapGlobal = spu.XAPlay != spu.XAFeed ? current : NULL;
+}
+
+static void save_channel(SPUCHAN_orig *d, const SPUCHAN *s, int ch)''')
+    if path.read_text() != text:
+        path.write_text(text)
     path = CORE / 'libpcsxcore/misc.c'
     text = original(path)
     text = once(text, 'static u32 save_counter;', 'static u32 save_counter;\nint sled_loading_checkpoint;')
+    # Use the tail of the former screenshot padding. No offsets or size
+    # change, and an untagged state keeps the old restore behaviour.
+    text = once(text, 'int SaveState(const char *file) {', '''struct sled_checkpoint {
+    u32 tag, phase, voices;
+};
+#define SLED_CHECKPOINT_V1 0x31444c53u
+extern unsigned sled_voice_starts(void);
+extern void sled_restore_voice_starts(unsigned mask);
+
+static void sled_checkpoint_save(u8 *buf)
+{
+    struct sled_checkpoint checkpoint = {
+        SLED_CHECKPOINT_V1, psxRegs.subCycle, sled_voice_starts()
+    };
+    memcpy(buf + EX_SCREENPIC_SIZE - sizeof(checkpoint), &checkpoint, sizeof(checkpoint));
+}
+
+static void sled_checkpoint_restore(const struct sled_checkpoint *checkpoint)
+{
+    if (!sled_loading_checkpoint || checkpoint->tag != SLED_CHECKPOINT_V1)
+        return;
+    psxRegs.subCycle = checkpoint->phase & 0xffffu;
+    sled_restore_voice_starts(checkpoint->voices);
+}
+
+int SaveState(const char *file) {''')
+    text = once(text, 'memcpy(buf + 3, &oi, sizeof(oi));',
+                'memcpy(buf + 3, &oi, sizeof(oi));\n\tsled_checkpoint_save(buf);')
+    text = once(text, 'int LoadState(const char *file) {',
+                'int LoadState(const char *file) {\n\tstruct sled_checkpoint checkpoint = {0};')
+    text = once(text, 'SaveFuncs.seek(f, EX_SCREENPIC_SIZE, SEEK_CUR);',
+                'SaveFuncs.seek(f, EX_SCREENPIC_SIZE - sizeof(checkpoint), SEEK_CUR);\n'
+                '\tSaveFuncs.read(f, &checkpoint, sizeof(checkpoint));')
+    notify = 'psxCpu->Notify(R3000ACPU_NOTIFY_AFTER_LOAD, NULL);'
+    text = once(text, notify + '\n\n\tresult = 0;', notify + '\n\tsled_checkpoint_restore(&checkpoint);\n\n\tresult = 0;')
     text = once(text, '\tgpuSyncPluginSR();', '\tif (!sled_loading_checkpoint)\n\t\tgpuSyncPluginSR();')
     text = once(text, '\tevents_restore();\n\tif (Config.HLE)',
                 '\tif (!sled_loading_checkpoint)\n\t\tevents_restore();\n\tif (Config.HLE && !sled_loading_checkpoint)')
@@ -357,7 +520,11 @@ void sled_renderer_set_wide_edges(int enabled) { sled_wide_edges = enabled; }
     path = CORE / 'libpcsxcore/cdrom.c'
     text = original(path)
     text = once(text, 'int cdrFreeze(void *f, int Mode) {',
-                'extern int sled_loading_checkpoint;\n\nint cdrFreeze(void *f, int Mode) {')
+                'extern int sled_loading_checkpoint;\n'
+                'extern void sled_restore_xa_source(const xa_decode_t *current);\n\n'
+                'int cdrFreeze(void *f, int Mode) {')
+    text = once(text, 'gzfreeze(&cdr, sizeof(cdr));',
+                'gzfreeze(&cdr, sizeof(cdr));\n\tif (Mode == 0)\n\t\tsled_restore_xa_source(&cdr.Xa);')
     text = once(text, '\t\tcdr.FifoSize = (cdr.Mode & MODE_SIZE_2340) ? 2340 : 2048 + 12;',
                 '\t\tif (!sled_loading_checkpoint)\n\t\t\tcdr.FifoSize = (cdr.Mode & MODE_SIZE_2340) ? 2340 : 2048 + 12;')
     if path.read_text() != text:
@@ -381,18 +548,47 @@ void sled_renderer_set_wide_edges(int enabled) { sled_wide_edges = enabled; }
    bool sled_targeted_savestate;
    bool sled_hold_last_pad;
    bool sled_replay_pending;
+   bool sled_between_steps;
    bool sled_replay_stalled;
+   /* Sent in the unused upper half of the next pad's client word. */
+   uint32_t sled_input_note;
+   /* When the room committed its latest steps. */
+   retro_time_t sled_commit_at[SLED_PADS];
 #endif''')
+    text = once(text, '   bool have_local;\n', '''   bool have_local;
+#ifdef __EMSCRIPTEN__
+   /* Play the local pad in this step before the room confirms it. */
+   bool sled_own_pad;
+#endif
+''')
+    text = once(text, '/* Each connection gets a connection struct */\n', '''#ifdef __EMSCRIPTEN__
+/* A pad that a guest sent ahead of the room. "step" is one past the step it
+ * belongs to, so that an empty entry matches none. */
+#define SLED_PADS 64
+struct sled_pad
+{
+   retro_time_t at;
+   uint32_t step;
+   uint32_t pad;
+};
+#endif
+
+/* Each connection gets a connection struct */
+''')
     text = once(text, '   retro_time_t ping_timer;', '''   retro_time_t ping_timer;
 #ifdef __EMSCRIPTEN__
    retro_time_t sled_last_input_at;
    retro_time_t sled_sync_grace_until;
    uint32_t sled_recovery_steering;
    uint32_t sled_steering_pulse;
-   bool sled_capture_steering;
-   bool sled_received_steering;
+   uint32_t sled_next_steering;
+   uint8_t sled_capture_steering;
+   uint8_t sled_received_steering;
    bool sled_needs_savestate;
    bool sled_shared_input_gap;
+   uint32_t sled_late_step;
+   retro_time_t sled_late_at;
+   struct sled_pad sled_pads[SLED_PADS];
 #endif''')
     text = once(text, 'bool netplay_send_cur_input(netplay_t *netplay,\n   struct netplay_connection *connection);',
                 'bool netplay_send_cur_input(netplay_t *netplay,\n   struct netplay_connection *connection, bool defer_flush);')
@@ -406,6 +602,18 @@ void sled_renderer_set_wide_edges(int enabled) { sled_wide_edges = enabled; }
 static net_driver_state_t networking_driver_st = {0};
 #ifdef __EMSCRIPTEN__
 static unsigned sled_replay_generation;
+
+/* A slave can disconnect between receipt and netplay_handle_slaves().
+ * read_frame_count advances only after the dedicated host sends the pad.
+ * Earlier frames remain valid for rollback even after the player leaves. */
+static bool sled_uncommitted_departure(const netplay_t *netplay, uint32_t client, uint32_t frame)
+{
+   return netplay->is_server && client > 0 && client < MAX_CLIENTS &&
+      !(netplay->connected_players & (UINT32_C(1) << client)) &&
+      netplay->read_frame_count[client] == frame &&
+      EM_ASM_INT({ return !!Module.sledDedicatedHost; });
+}
+
 enum {
    PAD_GAP_US = 130000, PAD_RELEASE_US = 150000, PAD_SHARED_RELEASE_US = 340000,
    PAD_TAP_RECOVERY_US = 400000,
@@ -413,6 +621,34 @@ enum {
    STEER_RIGHT = 1 << RETRO_DEVICE_ID_JOYPAD_RIGHT,
    STEER_MASK = STEER_LEFT | STEER_RIGHT
 };
+
+/* A guest that runs ahead marks a pad that belongs to the step it names.
+ * The room answers with how many milliseconds that pad arrived before the
+ * step, and with how many steps ago the step was when it came too late. */
+enum {
+   NOTE_STEP = 0x8000, NOTE_LATE_SHIFT = 10, NOTE_LATE_MAX = 31, NOTE_MARGIN_MASK = 1023
+};
+
+static uint32_t sled_timing_note(uint32_t late_steps, retro_time_t margin)
+{
+   if (late_steps > NOTE_LATE_MAX)
+      return 0;
+   margin = MIN(MAX(margin + 512000, 0) / 1000, NOTE_MARGIN_MASK);
+   return NOTE_STEP | late_steps << NOTE_LATE_SHIFT | (uint32_t)margin;
+}
+
+/* The first step for which this player has not read a pad yet. */
+static uint32_t sled_next_pad(const netplay_t *netplay, size_t *ptr)
+{
+   uint32_t step = netplay->self_frame_count;
+   *ptr = netplay->self_ptr;
+   while (netplay->buffer[*ptr].used && netplay->buffer[*ptr].have_local && netplay->buffer[*ptr].frame == step)
+   {
+      *ptr = NEXT_PTR(*ptr);
+      step++;
+   }
+   return step;
+}
 
 unsigned sled_netplay_status(unsigned field)
 {
@@ -435,6 +671,11 @@ unsigned sled_netplay_status(unsigned field)
       return netplay->unread_frame_count;
    if (field == 7)
       return netplay->is_replay ? netplay->replay_frame_count : netplay->run_frame_count;
+   if (field == 8)
+   {
+      size_t ptr;
+      return sled_next_pad(netplay, &ptr);
+   }
    if ((netplay->self_mode != NETPLAY_CONNECTION_PLAYING &&
         netplay->self_mode != NETPLAY_CONNECTION_SLAVE) ||
        (!netplay->is_server && (!netplay->sled_received_state || netplay->force_rewind)))
@@ -442,6 +683,42 @@ unsigned sled_netplay_status(unsigned field)
    return netplay->self_devices;
 }
 #endif""")
+    anchor = '''         if (!simstate->used || simstate->size != dsize)
+            continue;
+         clients |= 1 << simstate->client_num;'''
+    text = once(text, anchor, '''         if (!simstate->used || simstate->size != dsize)
+            continue;
+#ifdef __EMSCRIPTEN__
+         if (sled_uncommitted_departure(netplay, simstate->client_num, simframe->frame))
+         {
+            /* Shared-device merging also walks the real input list. */
+            simstate->used = false;
+            continue;
+         }
+#endif
+         clients |= 1 << simstate->client_num;''')
+    # Preserve the RetroArch special-state flag and notification on both
+    # raw and NETPLAY1 loads. Ordinary menu saves bypass these two calls.
+    text = once(text, 'if (!core_unserialize_special(&serial_info))',
+                'if (!sled_restore_netplay(&serial_info))')
+    text = once(text, 'return core_unserialize_special(serial_info);',
+                'return sled_restore_netplay(serial_info);')
+    anchor = 'static bool netplay_process_savestate1(retro_ctx_serialize_info_t* serial_info)'
+    text = once(text, anchor, '''static bool sled_restore_netplay(retro_ctx_serialize_info_t *info)
+{
+#ifdef __EMSCRIPTEN__
+   extern int sled_loading_checkpoint;
+   int previous = sled_loading_checkpoint;
+   sled_loading_checkpoint = 1;
+   bool ok = core_unserialize_special(info);
+   sled_loading_checkpoint = previous;
+   return ok;
+#else
+   return core_unserialize_special(info);
+#endif
+}
+
+''' + anchor)
     text = once(text, '''   if (!ctrans->compression_stream)
       ctrans->compression_stream   = ctrans->compression_backend->stream_new();''', '''   if (!ctrans->compression_stream)
    {
@@ -462,20 +739,44 @@ unsigned sled_netplay_status(unsigned field)
                   && !netplay->sled_hold_last_pad
 #endif
                   && (dtype == RETRO_DEVICE_JOYPAD || dtype == RETRO_DEVICE_ANALOG))''')
+    text = once(text, '''            pstate = netplay_input_state_for(&pframe->real_input[device], client, dsize, false, true);
+            if (!pstate)
+               continue;
+''', '''            pstate = netplay_input_state_for(&pframe->real_input[device], client, dsize, false, true);
+#ifdef __EMSCRIPTEN__
+            /* A guest that runs ahead does not predict its own pad. */
+            const bool own_pad = client == netplay->self_client_num &&
+               simframe->have_local && simframe->sled_own_pad;
+            if (own_pad)
+               pstate = netplay_input_state_for(&simframe->real_input[device], MAX_CLIENTS, dsize, false, true);
+#endif
+            if (!pstate)
+               continue;
+''')
     text = once(text, 'static bool netplay_sync_pre_frame(netplay_t *netplay)\n{', '''#ifdef __EMSCRIPTEN__
 static void netplay_sync_input_post_frame(netplay_t *netplay, bool stalled);
+/* Milliseconds until a replay lets the page read pads and draw. 0 keeps
+ * RetroArch's order: one whole replay after the next step. */
+static int sled_replay_slice(void)
+{
+   return EM_ASM_INT({ return Module.sledReplaySlice?.() ?? 0; });
+}
+/* The room's pads for steps that this guest has already run are here. */
+static bool sled_can_correct(const netplay_t *netplay)
+{
+   return netplay->modus == NETPLAY_MODUS_INPUT_FRAME_SYNC &&
+      !netplay->is_server && netplay->self_mode == NETPLAY_CONNECTION_SLAVE &&
+      !netplay->stall && !netplay->remote_paused && !netplay->force_reset && !netplay->force_rewind &&
+      netplay->other_frame_count < netplay->unread_frame_count &&
+      netplay->other_frame_count < netplay->run_frame_count && sled_replay_slice();
+}
 #endif
 static bool netplay_sync_pre_frame(netplay_t *netplay)
 {''')
     text = once(text, 'process:\n   input_poll_net(netplay);\n\n   return ret;', '''process:
    input_poll_net(netplay);
 #ifdef __EMSCRIPTEN__
-   if (ret && netplay->modus == NETPLAY_MODUS_INPUT_FRAME_SYNC &&
-       !netplay->is_server && netplay->self_mode == NETPLAY_CONNECTION_SLAVE &&
-       !netplay->stall && !netplay->remote_paused && !netplay->force_reset && !netplay->force_rewind &&
-       netplay->other_frame_count < netplay->unread_frame_count &&
-       netplay->other_frame_count < netplay->run_frame_count &&
-       EM_ASM_INT({ return !!Module.sledCanSliceReplay?.(); }))
+   if (ret && sled_can_correct(netplay))
    {
       /* Reconcile confirmed input before drawing another frame from the old
        * prediction. Keep the forward frame number and input cursor in place. */
@@ -524,12 +825,13 @@ static bool netplay_sync_pre_frame(netplay_t *netplay)
       {
          retro_time_t start, tm;''', '''#ifdef __EMSCRIPTEN__
 resume_replay: ;
-      const retro_time_t slice_end = (netplay->sled_replay_pending ||
-            (!netplay->force_rewind && !netplay->is_server &&
-             netplay->self_mode == NETPLAY_CONNECTION_SLAVE &&
-             netplay->run_frame_count - netplay->replay_frame_count > 3 &&
-             EM_ASM_INT({ return !!Module.sledCanSliceReplay?.(); })))
-            ? cpu_features_get_time_usec() + 18000 : 0;
+      int slice = 0;
+      if (!netplay->is_server && netplay->self_mode == NETPLAY_CONNECTION_SLAVE && !netplay->force_rewind)
+         slice = sled_replay_slice();
+      /* A replay that has started in slices also ends that way. */
+      if (!slice && netplay->sled_replay_pending)
+         slice = 18;
+      const retro_time_t slice_end = slice ? cpu_features_get_time_usec() + slice * 1000 : 0;
 #endif
       while (netplay->replay_frame_count < netplay->run_frame_count)
       {
@@ -571,6 +873,18 @@ void sled_netplay_resume_replay(void)
    else
       EM_ASM({ Module.sledReplayPending = false; });
 }
+
+/* Correct past steps as soon as the room's pads arrive, while the next step
+ * waits for its time. */
+void sled_netplay_reconcile(void)
+{
+   netplay_t *netplay = networking_driver_st.data;
+   if (!netplay || netplay->is_server || netplay->self_mode != NETPLAY_CONNECTION_SLAVE ||
+       netplay->sled_replay_pending || (netplay->quirks & NETPLAY_QUIRK_INITIALIZATION))
+      return;
+   netplay->sled_between_steps = true;
+   netplay_driver_ctl(RARCH_NETPLAY_CTL_POST_FRAME, NULL);
+}
 #endif
 
 #if 0
@@ -582,14 +896,73 @@ void sled_netplay_resume_replay(void)
                   connection->sled_shared_input_gap = false;
                   connection->sled_recovery_steering = 0;
                   connection->sled_steering_pulse = 0;
-                  connection->sled_capture_steering = false;
-                  connection->sled_received_steering = false;
+                  connection->sled_next_steering = 0;
+                  connection->sled_capture_steering = 0;
+                  connection->sled_received_steering = 0;
+                  memset(connection->sled_pads, 0, sizeof(connection->sled_pads));
 #endif''')
     text = once(text, '            uint32_t frame_num, client_num, input_size, devices, device;',
                 '''            uint32_t frame_num, client_num, input_size, devices, device;
 #ifdef __EMSCRIPTEN__
-            uint32_t steering = 0;
+            uint32_t steering = 0, note;
 #endif''')
+    text = once(text, '''static bool netplay_get_cmd(netplay_t *netplay,
+   struct netplay_connection *connection, bool *had_input)
+{''', '''#ifdef __EMSCRIPTEN__
+/* The browser queues a message until the next poll. Leave that wait out. */
+static retro_time_t sled_pad_arrival(struct netplay_connection *connection, retro_time_t now)
+{
+   return now - EM_ASM_INT({ return (Module.sledPadAge?.($0, $1) ?? 0) * 1000; },
+         connection->fd, (int)buf_unread(&connection->recv_packet_buffer));
+}
+
+/* Keep a pad for the step that it names. */
+static void sled_keep_pad(struct netplay_connection *connection, uint32_t step, uint32_t pad)
+{
+   struct sled_pad *kept = &connection->sled_pads[step % SLED_PADS];
+   const retro_time_t now = cpu_features_get_time_usec();
+   kept->at = sled_pad_arrival(connection, now);
+   kept->step = step + 1;
+   kept->pad = pad;
+   connection->sled_received_steering = pad & STEER_MASK;
+   connection->sled_last_input_at = now;
+   connection->sled_shared_input_gap = false;
+}
+#endif
+
+static bool netplay_get_cmd(netplay_t *netplay,
+   struct netplay_connection *connection, bool *had_input)
+{''')
+    text = once(text, '''            client_num = ntohl(client_num);
+            client_num &= 0xFFFF;''', '''            client_num = ntohl(client_num);
+#ifdef __EMSCRIPTEN__
+            note = client_num >> 16;
+#endif
+            client_num &= 0xFFFF;''')
+    text = once(text, "            /* The data's good! */\n", '''#ifdef __EMSCRIPTEN__
+            /* A pad for a past or an implausible step counts at once. */
+            if (connection->mode == NETPLAY_CONNECTION_SLAVE && (note & NOTE_STEP) && input_size == 1 &&
+                frame_num - netplay->read_frame_count[client_num] < SLED_PADS)
+            {
+               uint32_t pad;
+               RECV(&pad, sizeof(pad))
+                  return false;
+               sled_keep_pad(connection, frame_num, ntohl(pad));
+               break;
+            }
+#endif
+
+            /* The data's good! */
+''')
+    text = once(text, '            /* If this was server data, advance our server pointer too */\n', '''#ifdef __EMSCRIPTEN__
+            if (!netplay->is_server && client_num == netplay->self_client_num && (note & NOTE_STEP))
+               EM_ASM({ Module.sledPadReport?.($0, $1); },
+                     frame_num - (note >> NOTE_LATE_SHIFT & NOTE_LATE_MAX),
+                     (int)(note & NOTE_MARGIN_MASK) - 512);
+#endif
+
+            /* If this was server data, advance our server pointer too */
+''')
     text = once(text, '''               for (di = 0; di < dsize; di++)
                   istate->data[di] = ntohl(istate->data[di]);
             }
@@ -609,23 +982,165 @@ void sled_netplay_resume_replay(void)
                if (!dframe->have_real[client_num])
                {
                   connection->sled_recovery_steering = 0;
-                  connection->sled_capture_steering = !connection->sled_received_steering && age >= PAD_GAP_US &&
-                     age < PAD_TAP_RECOVERY_US && EM_ASM_INT({ return !!Module.sledCanRetainSteering?.(); });
+                  connection->sled_capture_steering = 0;
+                  if (age < PAD_TAP_RECOVERY_US)
+                  {
+                     /* A held button isn't a fresh tap. An opposite turn in
+                      * the same burst as its release is a new press. */
+                     if (EM_ASM_INT({ return !!Module.sledCanBufferSteering?.(); }))
+                        connection->sled_capture_steering = STEER_MASK & ~connection->sled_received_steering;
+                     else if (!connection->sled_received_steering && age >= PAD_GAP_US &&
+                              EM_ASM_INT({ return !!Module.sledCanRetainSteering?.(); }))
+                        connection->sled_capture_steering = STEER_MASK;
+                  }
                }
-               if (connection->sled_capture_steering && (steering == STEER_LEFT || steering == STEER_RIGHT))
-                  connection->sled_recovery_steering = steering;
-               connection->sled_received_steering = steering != 0;
+               if (steering)
+                  connection->sled_recovery_steering = steering != STEER_MASK &&
+                     (steering & connection->sled_capture_steering) ? steering : 0;
+               connection->sled_received_steering = steering;
                connection->sled_last_input_at = now;
                connection->sled_shared_input_gap = false;
+               if ((note & NOTE_STEP) && frame_num < netplay->read_frame_count[client_num])
+               {
+                  connection->sled_late_step = frame_num + 1;
+                  connection->sled_late_at = sled_pad_arrival(connection, now);
+               }
             }
 #endif
             dframe->have_real[client_num] = true;''')
+    text = once(text, '   buffer[3]        = htonl(client_num);', '''#ifdef __EMSCRIPTEN__
+   buffer[3]        = htonl(client_num | netplay->sled_input_note << 16);
+#else
+   buffer[3]        = htonl(client_num);
+#endif''')
+    # A tap released between polls is already over. Submit both ordinary
+    # input commands in one send so a late next poll cannot leave it held.
+    anchor = '   buffer[1] = htonl((bufused - 2) * sizeof(uint32_t));'
+    text = once(text, anchor, anchor + '''
+#ifdef __EMSCRIPTEN__
+   if (slave && !netplay->sled_input_note && bufused == 5 && devices && !(devices & (devices - 1)) &&
+       (netplay->config_devices[__builtin_ctz(devices)] & RETRO_DEVICE_MASK) == RETRO_DEVICE_JOYPAD)
+   {
+      const uint32_t buttons = ntohl(buffer[4]);
+      const uint32_t tap = EM_ASM_INT({ return Module.sledReadSteering?.($0) || 0; }, buttons) & STEER_MASK;
+      if (tap && !(buttons & STEER_MASK))
+      {
+         memcpy(buffer + bufused, buffer, bufused * sizeof(uint32_t));
+         buffer[4] = htonl(buttons | tap);
+         bufused *= 2;
+      }
+   }
+#endif''')
+    anchor = '/**\n * netplay_handle_slaves\n'
+    text = once(text, anchor, '''#ifdef __EMSCRIPTEN__
+/* A press and release can arrive together or one PAL step apart.
+ * The worker resolves this once before broadcasting the same pad to all.
+ * Synthetic directions are cleared by the next missing-input copy. */
+static void sled_commit_steering(struct netplay_connection *connection,
+      uint32_t *pad, uint32_t previous, bool buffer)
+{
+   const uint32_t current = *pad & STEER_MASK;
+   uint32_t extra = 0;
+   if (!current)
+   {
+      if (!(previous & STEER_MASK) || (buffer && connection->sled_recovery_steering &&
+            !(previous & connection->sled_recovery_steering)))
+         extra = connection->sled_recovery_steering;
+      else if (buffer)
+         extra = connection->sled_next_steering;
+   }
+   connection->sled_steering_pulse = extra;
+   *pad |= extra;
+   const uint32_t direction = *pad & STEER_MASK;
+   connection->sled_next_steering = buffer && direction != (previous & STEER_MASK) &&
+      (direction == STEER_LEFT || direction == STEER_RIGHT) ? direction : 0;
+}
+
+/* Use the pad that a guest sent for this step in place of a late one.
+ * Returns what to tell the guest about its timing. */
+static uint32_t sled_take_pad(netplay_t *netplay, struct netplay_connection *connection,
+      struct delta_frame *frame, uint32_t client_num, retro_time_t now)
+{
+   const uint32_t step = netplay->self_frame_count;
+   const uint32_t late = connection->sled_late_step;
+   struct sled_pad *kept = &connection->sled_pads[step % SLED_PADS];
+
+   netplay->sled_commit_at[step % SLED_PADS] = now;
+   connection->sled_late_step = 0;
+   if (kept->step == step + 1)
+   {
+      const unsigned device = __builtin_ctz(netplay->client_devices[client_num]);
+      netplay_input_state_t pad = netplay_input_state_for(&frame->real_input[device], client_num, 1, false, true);
+      if (!pad)
+         pad = netplay_input_state_for(&frame->real_input[device], client_num, 1, false, false);
+      if (pad)
+      {
+         pad->data[0] = kept->pad;
+         frame->have_real[client_num] = true;
+         return sled_timing_note(0, now - kept->at);
+      }
+   }
+   return late ? sled_timing_note(step + 1 - late,
+         netplay->sled_commit_at[(late - 1) % SLED_PADS] - connection->sled_late_at) : 0;
+}
+
+/* A guest that runs ahead plays its own pad at once. Shape a short tap by
+ * the room's rules first, so that the room commits the pad that was played.
+ * Returns the note to send with the pad. */
+static uint32_t sled_sample_pad(netplay_t *netplay, struct delta_frame *frame, unsigned device)
+{
+   struct netplay_connection *connection = &netplay->connections[0];
+   struct delta_frame *previous = &netplay->buffer[PREV_PTR(netplay->self_ptr)];
+   netplay_input_state_t pad = netplay_input_state_for(&frame->real_input[device], MAX_CLIENTS, 1, false, true);
+   netplay_input_state_t old = previous->have_local ?
+      netplay_input_state_for(&previous->real_input[device], MAX_CLIENTS, 1, false, true) : NULL;
+   /* 0 follows the room, 1 only measures the route, 2 plays the pad now. */
+   const int lead = pad ? EM_ASM_INT({ return Module.sledPadSampled?.($0) ?? 0; }, frame->frame) : 0;
+
+   frame->sled_own_pad = lead == 2;
+   if (!lead)
+   {
+      connection->sled_next_steering = 0;
+      return 0;
+   }
+   connection->sled_recovery_steering = STEER_MASK &
+      EM_ASM_INT({ return Module.sledReadSteering?.($0) || 0; }, pad->data[0]);
+   sled_commit_steering(connection, pad->data, old ? old->data[0] : 0,
+         EM_ASM_INT({ return !!Module.sledCanBufferSteering?.(); }));
+   return NOTE_STEP;
+}
+#endif
+
+''' + anchor)
+    text = once(text, '''         if (netplay->read_frame_count[client_num] > netplay->self_frame_count)
+            continue;
+''', '''         if (netplay->read_frame_count[client_num] > netplay->self_frame_count)
+            continue;
+#ifdef __EMSCRIPTEN__
+         const uint32_t note = sled_take_pad(netplay, connection, frame, client_num, now);
+#endif
+''')
+    text = once(text, '   ptr->have_local = true;\n', '''   ptr->have_local = true;
+#ifdef __EMSCRIPTEN__
+   ptr->sled_own_pad = false;
+   if (netplay->self_mode == NETPLAY_CONNECTION_SLAVE && netplay->sled_received_state &&
+       devices && !(devices & (devices - 1)))
+      netplay->sled_input_note = sled_sample_pad(netplay, ptr, __builtin_ctz(devices));
+#endif
+''')
+    text = once(text, '   /* Handle any delayed state changes */\n', '''#ifdef __EMSCRIPTEN__
+   netplay->sled_input_note = 0;
+#endif
+
+   /* Handle any delayed state changes */
+''')
     text = once(text, 'static void netplay_handle_slaves(netplay_t *netplay)\n{\n   struct delta_frame *frame = &netplay->buffer[netplay->self_ptr];\n   size_t i;', '''static void netplay_handle_slaves(netplay_t *netplay)
 {
    struct delta_frame *frame = &netplay->buffer[netplay->self_ptr];
    size_t i;
 #ifdef __EMSCRIPTEN__
    const bool dedicated = EM_ASM_INT({ return !!Module.sledDedicatedHost; });
+   const bool buffer = dedicated && EM_ASM_INT({ return !!Module.sledCanBufferSteering?.(); });
    const retro_time_t now = dedicated ? cpu_features_get_time_usec() : 0;
    unsigned stalled_pads = 0;
    if (dedicated)
@@ -657,6 +1172,9 @@ void sled_netplay_resume_replay(void)
 #endif
 
          /* This is a slave connection. First, should we do anything at all? If''')
+    # clear_input retires ring entries without clearing their owner or data.
+    text = once(text, 'while (istate_in && istate_in->client_num != client_num)',
+                'while (istate_in && (!istate_in->used || istate_in->client_num != client_num))')
     text = once(text, '               /* Start with blank input */\n               if (!istate_in)', '''               /* Start with blank input, or release a stale browser pad. */
                if (!istate_in
 #ifdef __EMSCRIPTEN__
@@ -674,29 +1192,32 @@ void sled_netplay_resume_replay(void)
     text = once(text, '''         /* Send it along */
          send_input_frame(netplay, frame, NULL, NULL, client_num, false);''', '''#ifdef __EMSCRIPTEN__
          connection->sled_steering_pulse = 0;
-         if (connection->sled_recovery_steering)
+         if (buffer || connection->sled_recovery_steering)
          {
             const uint32_t devices = netplay->client_devices[client_num];
-            if (devices && !(devices & (devices - 1)))
+            if (devices && !(devices & (devices - 1)) &&
+                (netplay->config_devices[__builtin_ctz(devices)] & RETRO_DEVICE_MASK) == RETRO_DEVICE_JOYPAD)
             {
                const unsigned device = __builtin_ctz(devices);
                struct delta_frame *previous = &netplay->buffer[PREV_PTR(netplay->self_ptr)];
                netplay_input_state_t pad = netplay_input_state_for(&frame->real_input[device], client_num, 1, false, true);
                netplay_input_state_t old = netplay_input_state_for(&previous->real_input[device], client_num, 1, false, true);
-               /* A burst can contain both a tap and its release. Preserve one
-                * step only if the committed and latest directions are neutral. */
-               if (pad && !(pad->data[0] & STEER_MASK) && (!old || !(old->data[0] & STEER_MASK)))
-               {
-                  connection->sled_steering_pulse = connection->sled_recovery_steering;
-                  pad->data[0] |= connection->sled_steering_pulse;
-               }
+               if (pad)
+                  sled_commit_steering(connection, pad->data, old ? old->data[0] : 0,
+                        buffer && age < release_after);
             }
          }
+         if (!buffer)
+            connection->sled_next_steering = 0;
          connection->sled_recovery_steering = 0;
-         connection->sled_capture_steering = false;
+         connection->sled_capture_steering = 0;
+         netplay->sled_input_note = note;
 #endif
          /* Send it along */
-         send_input_frame(netplay, frame, NULL, NULL, client_num, false);''')
+         send_input_frame(netplay, frame, NULL, NULL, client_num, false);
+#ifdef __EMSCRIPTEN__
+         netplay->sled_input_note = 0;
+#endif''')
     text = once(text, '!netplay_send_cur_input(netplay, connection))',
                 '!netplay_send_cur_input(netplay, connection, false))')
     text = once(text, 'bool netplay_send_cur_input(netplay_t *netplay,\n   struct netplay_connection *connection)',
@@ -829,6 +1350,46 @@ void sled_netplay_resume_replay(void)
     text = once(text, '''            if (!netplay->is_server &&
                   netplay->unread_frame_count <= netplay->self_frame_count)''',
                 '''            if (!netplay->is_server && waiting_for_input)''')
+    text = once(text, """/**
+ * netplay_poll:
+""", """#ifdef __EMSCRIPTEN__
+/* Read the pad for the first step that has none and send it to the room. A
+ * step that starts late then still uses the pad of its own time. */
+void sled_netplay_read_pad(void)
+{
+   netplay_t *netplay = networking_driver_st.data;
+   if (!netplay || netplay->is_server || netplay->self_mode != NETPLAY_CONNECTION_SLAVE ||
+       !netplay->sled_received_state || netplay->force_rewind || netplay->remote_paused)
+      return;
+   const size_t self_ptr = netplay->self_ptr;
+   const uint32_t self_frame_count = netplay->self_frame_count;
+   netplay->self_frame_count = sled_next_pad(netplay, &netplay->self_ptr);
+   get_self_input_state((input_state_get_ptr()->flags & INP_FLAG_BLOCK_LIBRETRO_INPUT) != 0, netplay, false);
+   netplay->self_ptr = self_ptr;
+   netplay->self_frame_count = self_frame_count;
+}
+#endif
+
+/**
+ * netplay_poll:
+""")
+    text = once(text, """      netplay_update_unread_ptr(netplay);
+      netplay_sync_input_post_frame(netplay, false);
+""", """      bool stalled = false;
+#ifdef __EMSCRIPTEN__
+      if (netplay->sled_between_steps)
+      {
+         netplay->sled_between_steps = false;
+         stalled = true;
+         netplay_poll_net_input(netplay);
+      }
+#endif
+      netplay_update_unread_ptr(netplay);
+#ifdef __EMSCRIPTEN__
+      if (!stalled || netplay->force_rewind || netplay->force_reset || sled_can_correct(netplay))
+#endif
+         netplay_sync_input_post_frame(netplay, stalled);
+""")
     text = once(text, '      if (!netplay->remote_paused)\n      {\n         retro_time_t delta',
                 '''#ifdef __EMSCRIPTEN__
       /* The browser may suspend a live peer's frame loop. The WebSocket
@@ -897,8 +1458,35 @@ unsigned platform_emscripten_get_min_sleep_ms(void)''')
 #endif''')
     if path.read_text() != text:
         path.write_text(text)
+    # A guest that runs ahead of the room keeps its own time. Skip sound that
+    # would play too late instead of waiting for the queue to drain.
+    path = FRONTEND / 'audio/drivers/rwebaudio.c'
+    text = once(original(path), '#include <boolean.h>\n', '#include <boolean.h>\n#include <emscripten/emscripten.h>\n')
+    text = once(text, '''   if (rwebaudio->nonblock)
+      return written;
+''', '''   if (rwebaudio->nonblock || EM_ASM_INT({ return Module.sledStepDelay?.() !== undefined; }))
+      return written;
+''')
+    if path.read_text() != text:
+        path.write_text(text)
+    path = FRONTEND / 'emscripten/library_rwebaudio.js'
+    text = once(original(path), '''      if (RWA.nonblock && _RWebAudioWriteAvailFrames() < num_frames) return 0;
+''', '''      if (RWA.nonblock && _RWebAudioWriteAvailFrames() < num_frames) return 0;
+      if (Module.sledStepDelay?.() !== undefined &&
+          RWA.endTime - RWebAudioGetCurrentTime() > RWA.latency / 1000 + 0.02) return 0;
+''')
+    if path.read_text() != text:
+        path.write_text(text)
     path = FRONTEND / 'Makefile.emulatorjs'
     text = original(path)
+    # Only sleep() and poll() can pause the module. Neither runs inside a
+    # console step, whose functions then need no code to stop and continue.
+    # tools/build-emulator.py lists them and checks these assumptions.
+    text = once(text, '''   LDFLAGS += -s ASYNCIFY=1 -s ASYNCIFY_STACK_SIZE=8192
+   ifeq ($(DEBUG), 1)
+      #LDFLAGS''', '''   LDFLAGS += -s ASYNCIFY=1 -s ASYNCIFY_STACK_SIZE=8192 -s ASYNCIFY_REMOVE=@console-functions.txt
+   ifeq ($(DEBUG), 1)
+      #LDFLAGS''')
     # Reuse RetroArch's existing audio pacing between loop iterations.
     text = once(text, '   DEFINES += -DHAVE_RWEBAUDIO', '''   DEFINES += -DHAVE_RWEBAUDIO -DEMSCRIPTEN_AUDIO_EXTERNAL_BLOCK
    DEFINES += -DEMSCRIPTEN_AUDIO_EXTERNAL_WRITE_BLOCK -DEMSCRIPTEN_AUDIO_FAKE_BLOCK
@@ -908,7 +1496,7 @@ unsigned platform_emscripten_get_min_sleep_ms(void)''')
         text = once(text, 'EXPORTED_FUNCTIONS = _main,_malloc,_free,_load_state,',
                     'EXPORTED_FUNCTIONS = _sled_frame_count,_sled_ram_pointer,_retro_unserialize,_main,_malloc,_free,_load_state,')
     text = once(text, 'EXPORTED_FUNCTIONS = _sled_frame_count,',
-                'EXPORTED_FUNCTIONS = _sled_netplay_status,_sled_netplay_resume_replay,_sled_unserialize_checkpoint,_sled_view_configure,_sled_view_status,_sled_frame_count,')
+                'EXPORTED_FUNCTIONS = _sled_netplay_status,_sled_netplay_read_pad,_sled_netplay_reconcile,_sled_netplay_resume_replay,_sled_unserialize_checkpoint,_sled_view_configure,_sled_view_status,_sled_frame_count,')
     if path.read_text() != text:
         path.write_text(text)
     print('Prepared pinned emulator source hooks.')

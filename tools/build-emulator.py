@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -51,6 +52,23 @@ def checkout(spec, check=False):
     checkout(spec, check=True)
 
 
+def functions(nm, objects):
+    """Return the functions that object files define and the symbols they need from others."""
+    lines = [line.split() for line in subprocess.check_output([nm, *objects], text=True).splitlines()]
+    defined = {fields[2] for fields in lines if len(fields) == 3 and fields[1] in 'Tt'}
+    return defined, {fields[1] for fields in lines if len(fields) == 2 and fields[0] == 'U'} - defined
+
+
+def check_pauses(script, console, needed, frontend):
+    """The console's functions cannot be paused, so nothing they call may pause."""
+    pausing = set(re.findall(r'(\w+)\.isAsync *= *true', script))
+    if pausing != {'_emscripten_sleep', '___syscall_poll'}:
+        raise RuntimeError('Review which imports can pause the emulator: ' + ', '.join(sorted(pausing)))
+    if (console | needed) & frontend:
+        raise RuntimeError('The console must not share functions with RetroArch: '
+                           + ', '.join(sorted((console | needed) & frontend)))
+
+
 def main():
     if sys.version_info < (3, 10):
         version = sys.version.split()[0]
@@ -82,11 +100,17 @@ def main():
     run_sdk('emmake', 'make', '-C', str(ROOT / CORE['path']), '-f', 'Makefile.libretro',
             'platform=emscripten', 'HAVE_CHD=0', '-j4')
     frontend = ROOT / FRONTEND['path']
+    nm = sdk_path / 'upstream/bin/llvm-nm'
+    # Only libretro.c calls RetroArch, which may pause. The console itself does not.
+    console, needed = functions(nm, [path for path in (ROOT / CORE['path']).rglob('*.o') if path.name != 'libretro.o'])
+    (frontend / 'console-functions.txt').write_text('\n'.join(sorted(console)) + '\n')
     shutil.copyfile(ROOT / CORE['path'] / 'pcsx_rearmed_libretro_emscripten.bc', frontend / 'libretro_emscripten.bc')
     run_sdk('emmake', 'make', '-C', str(frontend), '-f', 'Makefile.emulatorjs',
             'HAVE_7ZIP=0', 'HAVE_CHD=0', 'HAVE_THREADS=0', 'ASYNC=1', 'HAVE_OPENGLES3=1',
             'STACK_SIZE=4194304', 'INITIAL_HEAP=536870912', 'HAVE_AL=1', 'HAVE_RWEBAUDIO=1',
             'TARGET=pcsx_rearmed_libretro.js', '-j4')
+    check_pauses((frontend / 'pcsx_rearmed_libretro.js').read_text(), console, needed,
+                 functions(nm, frontend.glob('obj-emscripten/**/*.o'))[0])
     files = {name: hashlib.sha256((frontend / name).read_bytes()).hexdigest()
              for name in ('pcsx_rearmed_libretro.js', 'pcsx_rearmed_libretro.wasm')}
     (ROOT / '.cache/emulator-native-build.json').write_text(json.dumps({'core': CORE, 'frontend': FRONTEND,
