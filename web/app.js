@@ -8,6 +8,8 @@ import {
 import { parseInvitation, invitationUrl, onlineInvitationUrl } from './invitation.js';
 import { invitationVersion, roomIdentity } from './room-identity.js';
 import { loadInRoom, takeRejoin } from './room-restore.js';
+import { createLead, leadLimit } from './netplay-lead.js';
+import { createRelief } from './render-relief.js';
 import { advancePalSteering, checkNetplayInvitation, prepareNetplay, driveRetroPad } from './retroarch-netplay.js';
 import { enableSessionDisplay, loadDisplayShaders } from './display.js';
 import { openSoloSave, takeLoadRequest, trackSoloSave } from './solo-save.js';
@@ -942,12 +944,14 @@ function renderControllerSlots({ seats }, localSlot) {
   }
 }
 
-function isMultiplayerRace(module) {
+function isRace(module, fewestPlayers) {
   if (!launchInfo.pal) return false;
   const ram = new DataView(module.HEAPU8.buffer, module._sled_ram_pointer(), 0x200000);
   const players = ram.getUint32(0xd6a10, true);
-  return ram.getUint32(0xd6980, true) === 1 && players >= 2 && players <= 4;
+  return ram.getUint32(0xd6980, true) === 1 && players >= fewestPlayers && players <= 4;
 }
+
+const isMultiplayerRace = module => isRace(module, 2);
 
 function isLiveMultiplayerRace(module, players) {
   if (!isMultiplayerRace(module)) return false;
@@ -966,11 +970,12 @@ function startRetroArchRoom() {
   const advanceSteering = launchInfo.pal && launchInfo.dedicated;
   const liveSteering = () => isLiveMultiplayerRace(module, 4);
   let ready = false;
-  if (advanceSteering && dedicatedWorker) module.sledCanBufferSteering = liveSteering;
+  if (advanceSteering) module.sledCanBufferSteering = liveSteering;
   const drive = dedicatedWorker ? () => {} : driveRetroPad(emulator, {
     ...lobby.inputOptions(), wakeInput: () => module.sledWakeNetplay?.(),
+    // Only a player who runs ahead sends pads while a replay is under way.
     bufferSteering: advanceSteering ? () => ready && !retroRoom.failed && !module.sledCatchup &&
-      !module.sledReplayPending && liveSteering() : undefined,
+      (runsAhead() || !module.sledReplayPending) && liveSteering() : undefined,
   });
   // Asset and HUD hooks affect the emulated console. The headless runtime
   // applies the same hooks as every player while skipping local rendering.
@@ -987,23 +992,52 @@ function startRetroArchRoom() {
   let stalledSince = null;
   let behindSince = null;
   let behindFloor = 0;
-  let renderBehindSince = null;
   let catchingUpSince = null;
   let showCatchup = false;
   let waiting = false;
   let reportedRace = false;
   const catchupBacklog = 12;
+  const relief = createRelief();
+  // In a race the player's pads reach the room before it runs their steps.
+  // The page can then use them at once instead of waiting for their return.
+  const lead = createLead();
+  const untilNextPad = () => lead.wait(module._sled_netplay_status(8));
+  const runsAhead = () => module.sledStepDelay?.() !== undefined;
+  if (module.sledDedicatedClient && launchInfo.pal) {
+    module.sledHoldPicture = relief.hold;
+    module.sledPadReport = lead.report;
+    module.sledPadSampled = step => {
+      if (ready && !retroRoom.failed && !document.hidden && !module.sledCatchup && isRace(module, 1)) return lead.sampled(step);
+      lead.stop();
+      return 0;
+    };
+    module.sledStepDelay = () => lead.wait(module._sled_netplay_status(2));
+    // A busy computer starts steps late. Their pads still go out in time.
+    module.sledTakePads = () => {
+      while (lead.due(module._sled_netplay_status(8), module._sled_netplay_status(6))) {
+        const step = module._sled_netplay_status(8);
+        drive();
+        module._sled_netplay_read_pad();
+        if (module._sled_netplay_status(8) === step) return;
+      }
+    };
+  }
   if (module.sledDedicatedClient && launchInfo.pal && !quickTunnel) {
     module.sledCanWake = () => ready && !retroRoom.failed && !module._sled_netplay_status(3) &&
       !module._sled_netplay_status(4) && isLiveMultiplayerRace(module);
   }
   if (dedicatedWorker && launchInfo.pal) module.sledCanRetainSteering = () => isLiveMultiplayerRace(module);
-  if (module.sledDedicatedClient && launchInfo.pal && quickTunnel) {
+  if (module.sledDedicatedClient && launchInfo.pal) {
     let confirmedThrough, confirmedAt, pacedBudget;
     const predictionCap = 18;
-    const liveRace = () => ready && !document.hidden && !module.sledCatchup && isLiveMultiplayerRace(module);
-    module.sledCanSliceReplay = liveRace;
+    const liveRace = () => quickTunnel && ready && !document.hidden && !module.sledCatchup && isLiveMultiplayerRace(module);
+    // Replays give way to the next pad, and to input and drawing.
+    module.sledReplaySlice = () => {
+      if (runsAhead()) return Math.min(Math.max(untilNextPad(), 1), 10);
+      return liveRace() ? 18 : 0;
+    };
     module.sledPredictionLimit = unreadFrame => {
+      if (runsAhead()) return leadLimit;
       if (!liveRace()) {
         confirmedThrough = undefined;
         return 0;
@@ -1033,6 +1067,12 @@ function startRetroArchRoom() {
       // Give the compositor a turn before starting more emulation.
       if (ready && !document.hidden && !module.sledCatchup && module._sled_netplay_status(5) < catchupBacklog) return false;
     }
+    // Read the controller as late as the step allows. Until then, correct
+    // the past steps for which the room has sent other players' pads.
+    if (module.sledStepDelay?.() >= 1) {
+      module._sled_netplay_reconcile();
+      return false;
+    }
     drive();
     return true;
   };
@@ -1060,15 +1100,16 @@ function startRetroArchRoom() {
       const wasWaiting = waiting;
       const now = performance.now();
       if (module.sledDedicatedClient) {
-        if (launchInfo.pal && quickTunnel) module.sledNetplayAudioReserve = isMultiplayerRace(module);
+        if (launchInfo.pal) module.sledNetplayAudioReserve = runsAhead() || (quickTunnel && isMultiplayerRace(module));
         const behind = module._sled_netplay_status(5);
-        const canRelieveRender = !document.hidden && game.classList.contains('hardware-preview-active') &&
-          Boolean(module.sledShouldHoldWideFrame);
-        if (!canRelieveRender || behind < catchupBacklog) renderBehindSince = null;
-        else renderBehindSince ??= now;
-        const renderRelief = canRelieveRender && !module.sledCatchup &&
-          (module.sledRenderRelief ? behind > 8
-            : behind >= 16 || (renderBehindSince !== null && now - renderBehindSince >= 120));
+        // A player who runs ahead of the room misses the time of their own
+        // steps long before the room's steps get ahead of them. A step that
+        // had to wait for a silent room is not late.
+        const held = module._sled_netplay_status(2) - module._sled_netplay_status(6) >= leadLimit;
+        const late = held ? 0 : -(module.sledStepDelay?.() ?? 0);
+        const canRelieveRender = !document.hidden && !module.sledCatchup && isRace(module, 1);
+        if (!canRelieveRender) relief.stop();
+        const renderRelief = canRelieveRender && relief.update(behind, late) > 0;
         if (behind < catchupBacklog) {
           behindSince = null;
         } else if (behindSince === null || (renderRelief && behind <= behindFloor - 2)) {
@@ -1080,7 +1121,7 @@ function startRetroArchRoom() {
         const catchingUp = module.sledCatchup
           ? behind > 6
           : behind >= 35 || (behindSince !== null && now - behindSince >= recoveryTimeout);
-        module.sledRenderRelief = renderRelief && !catchingUp ? (behind >= 14 ? 2 : 1) : 0;
+        if (catchingUp) relief.stop();
         if (catchingUp !== Boolean(module.sledCatchup)) {
           module.sledCatchup = catchingUp;
           catchingUpSince = catchingUp ? now : null;
@@ -1294,7 +1335,9 @@ function startPerformanceDiagnostics() {
       connected: !networked || (retroArch ? Boolean(retroRoom && !retroRoom.failed && retroRoom.socket.readyState === WebSocket.OPEN) : Boolean(session?.active)),
       synchronized: !networked || roomSynchronized,
       hidden: document.hidden,
-      catchingUp: Boolean(module.sledCatchup || module.sledReplayPending || session?.replaying),
+      // A guest who runs ahead corrects past steps between the new ones.
+      catchingUp: Boolean(module.sledCatchup || session?.replaying ||
+        (module.sledReplayPending && module.sledStepDelay?.() === undefined)),
       waiting: Boolean(retroArch ? waitingForRoom : session?.syncing),
       behindFrames: retroArch && module.sledDedicatedClient ? netplay(5) : 0,
       hardware: game.classList.contains('hardware-preview-active'),

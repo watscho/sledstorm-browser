@@ -112,6 +112,7 @@ static int solo_render, solo_hud_captured, view_diagnostics;
 #ifdef __EMSCRIPTEN__
 static unsigned missed_personal_frames;
 static int presented_personal, skip_personal;
+static double picture_ms;
 #endif
 static unsigned native_rank, native_mode, canonical_packets, submission_packets;
 static unsigned native_range, native_treads;
@@ -1032,11 +1033,9 @@ void sled_view_present(void) {
   /* PAL does not submit new world geometry on every emulated step. Skip
    * private VRAM setup on those steps if we can keep the current wide view. */
   if (!render_captured && !skip_view && retain_wide_frame(wide_race)) return;
-  if (render_captured && !skip_view && wide_race && presented_wide &&
-      EM_ASM_INT({
-        return Module.sledRenderRelief && Module.sledShouldHoldWideFrame &&
-          Module.sledShouldHoldWideFrame() ? 1 : 0;
-      })) {
+  if (render_captured && !skip_view && (wide_race ? presented_wide : presented_personal) &&
+      EM_ASM_INT({ return Module.sledHoldPicture && Module.sledHoldPicture($0) ? 1 : 0; },
+                 emscripten_get_now() - picture_ms)) {
     hold_frame = 1;
     return;
   }
@@ -1208,6 +1207,7 @@ void sled_view_present(void) {
   renderer_sync_ecmds(gpu.ex_regs);
   replaying = 0;
 #ifdef __EMSCRIPTEN__
+  if (world_drawn) picture_ms = emscripten_get_now();
   if (wide_frame && wide_race) {
     presented_wide = 1;
     missed_wide_frames = 0;

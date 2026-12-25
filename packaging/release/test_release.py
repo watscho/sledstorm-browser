@@ -27,16 +27,16 @@ class DesktopRelease(unittest.TestCase):
             release.check_owner(env, repo, "old", "new")
 
     def test_draft_identity(self):
-        draft = dict(id=8, draft=True, prerelease=True, tag_name="v1.5.1-ci.2", target_commitish="sha")
-        release.check_draft(draft, 8, "v1.5.1-ci.2", "sha")
+        draft = dict(id=8, draft=True, prerelease=True, tag_name="v1.6.0-ci.2", target_commitish="sha")
+        release.check_draft(draft, 8, "v1.6.0-ci.2", "sha")
         for change in (dict(id=9), dict(draft=False), dict(target_commitish="other"), dict(tag_name="old")):
             with self.assertRaises(ValueError):
-                release.check_draft({**draft, **change}, 8, "v1.5.1-ci.2", "sha")
+                release.check_draft({**draft, **change}, 8, "v1.6.0-ci.2", "sha")
 
     def test_local_and_remote_bytes(self):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
-            names = release.packages("1.5.1")["linux"]
+            names = release.packages("1.6.0")["linux"]
             hashes = {}
             for name in names:
                 (folder / name).write_bytes(name.encode())
@@ -59,12 +59,12 @@ class DesktopRelease(unittest.TestCase):
     def test_reject_replaced_windows_package_even_if_sums_were_rewritten(self):
         with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, RUNNER_TEMP=work, GITHUB_SHA="abc"):
             directory = Path(work) / "w1-results"
-            root = directory / "SledStorm-1.5.1-win-x64-42-1"
+            root = directory / "SledStorm-1.6.0-win-x64-42-1"
             root.mkdir(parents=True)
             report = directory / "verified-summary.md"
-            report.write_bytes(b"### Windows x64 1.5.1 at abc\n")
+            report.write_bytes(b"### Windows x64 1.6.0 at abc\n")
             os.environ["REPORT_SHA256"] = release.digest(report)
-            names = release.packages("1.5.1")["windows"]
+            names = release.packages("1.6.0")["windows"]
             sums = root / "SHA256SUMS"
 
             def write_sums():
@@ -74,11 +74,11 @@ class DesktopRelease(unittest.TestCase):
                 (root / name).write_bytes(b"checked")
             write_sums()
             os.environ["SUMS_SHA256"] = release.digest(sums)
-            self.assertEqual(release.platform_files("windows", "1.5.1", "42")[0], root)
+            self.assertEqual(release.platform_files("windows", "1.6.0", "42")[0], root)
             (root / names[0]).write_bytes(b"replacement")
             write_sums()
             with self.assertRaisesRegex(ValueError, "Changed build summary"):
-                release.platform_files("windows", "1.5.1", "42")
+                release.platform_files("windows", "1.6.0", "42")
 
     def test_automatic_draft_only(self):
         job = (Path(__file__).resolve().parents[2] / ".github/workflows/desktop-release.yml").read_text()
@@ -149,22 +149,22 @@ class DesktopRelease(unittest.TestCase):
             self.assertEqual(calls, ["".join(f"{all_files[n]}  {n}\n" for n in sorted(all_files))])
 
     def test_version(self):
-        lock = {"version": "1.5.1", "packages": {"": {"version": "1.5.1"}}}
-        self.assertEqual(release.version_of("1.5.1", {"version": "1.5.1"}, lock), "1.5.1")
-        for invalid in ("v1.5.1", "1.5", "1.4.0", "1.5.1-rc.1", "1.5.1/path"):
+        lock = {"version": "1.6.0", "packages": {"": {"version": "1.6.0"}}}
+        self.assertEqual(release.version_of("1.6.0", {"version": "1.6.0"}, lock), "1.6.0")
+        for invalid in ("v1.6.0", "1.5", "1.4.0", "1.6.0-rc.1", "1.6.0/path"):
             with self.assertRaises(ValueError):
-                release.version_of(invalid, {"version": "1.5.1"}, lock)
+                release.version_of(invalid, {"version": "1.6.0"}, lock)
         lock["packages"][""]["version"] = "1.4.0"
         with self.assertRaises(ValueError):
-            release.version_of("1.5.1", {"version": "1.5.1"}, lock)
+            release.version_of("1.6.0", {"version": "1.6.0"}, lock)
 
     def test_inventory(self):
-        files = release.packages("1.5.1")
+        files = release.packages("1.6.0")
         self.assertEqual(set(files), {"windows", "linux", "macos"})
         self.assertEqual(len(set(sum(files.values(), []))), 7)
-        self.assertIn("Sled-Storm-Server-1.5.1-sea-macos-arm64.zip", files["macos"])
-        self.assertIn("SledStorm-1.5.1-win-x64-setup.exe", files["windows"])
-        self.assertIn("sled-storm_1.5.1_amd64.deb", files["linux"])
+        self.assertIn("Sled-Storm-Server-1.6.0-sea-macos-arm64.zip", files["macos"])
+        self.assertIn("SledStorm-1.6.0-win-x64-setup.exe", files["windows"])
+        self.assertIn("sled-storm_1.6.0_amd64.deb", files["linux"])
 
 
 if __name__ == "__main__":

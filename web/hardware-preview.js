@@ -5,9 +5,6 @@ const HEIGHT = 256;
 const VRAM_WORDS = 1024 * 512;
 const LONG_FRAME_GAP_MS = 65;
 const PAINT_YIELD_COOLDOWN_MS = 250;
-const RELIEF_MAX_FRAME_AGE_MS = 55;
-const RELIEF_SKIP_COOLDOWN_MS = 120;
-const RELIEF_HIGH_BACKLOG_COOLDOWN_MS = 65;
 
 export function enableHardwarePreview(module, game, options) {
   const layer = document.createElement('div');
@@ -26,7 +23,6 @@ export function enableHardwarePreview(module, game, options) {
   const filter = document.querySelector('#live-filter');
   let lastWideFrame;
   let nextPaintYield = 0;
-  let lastReliefSkip = -Infinity;
   frame.append(world, hud);
   layer.append(frame);
   game.append(layer);
@@ -43,7 +39,6 @@ export function enableHardwarePreview(module, game, options) {
     module.sledWideGpuCapture = undefined;
     module.sledWideGpuHud = undefined;
     module.sledWideGpuVisibility = undefined;
-    module.sledShouldHoldWideFrame = undefined;
     module.sledWideGpuScreenshot = undefined;
     resetWideFrameTiming();
     game.classList.remove('hardware-preview-active');
@@ -129,14 +124,6 @@ export function enableHardwarePreview(module, game, options) {
   if (options.scale === 2) {
     // The native renderer can hold the last wide frame while the tab is hidden.
     document.addEventListener('visibilitychange', resetWideFrameTiming);
-    module.sledShouldHoldWideFrame = () => {
-      if (!module.sledRenderRelief || lastWideFrame === undefined) return false;
-      const now = performance.now();
-      const cooldown = module.sledRenderRelief === 2 ? RELIEF_HIGH_BACKLOG_COOLDOWN_MS : RELIEF_SKIP_COOLDOWN_MS;
-      if (now - lastReliefSkip < cooldown || now - lastWideFrame >= RELIEF_MAX_FRAME_AGE_MS) return false;
-      lastReliefSkip = now;
-      return true;
-    };
   }
   module.sledWideGpuScreenshot = async () => {
     if (layer.hidden || !redraw()) return null;

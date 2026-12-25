@@ -7,23 +7,23 @@ runs a dedicated room with four controller seats for browser players.
 
 ## Downloads
 
-The [1.5.1 release](https://github.com/watscho/sledstorm-browser/releases/tag/v1.5.1)
+The [1.6.0 release](https://github.com/watscho/sledstorm-browser/releases/tag/v1.6.0)
 provides these Apple Silicon builds for macOS 15 or later.
 
 | File | Use it for |
 | --- | --- |
-| [Sled-Storm-Server-1.5.1-macos-arm64.dmg](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/Sled-Storm-Server-1.5.1-macos-arm64.dmg) | Open the disk image and drag the app into **Applications**. |
-| [Sled-Storm-Server-1.5.1-macos-arm64.zip](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/Sled-Storm-Server-1.5.1-macos-arm64.zip) | Extract the ZIP and move **Sled Storm Server.app** into **Applications**. |
-| [Sled-Storm-Server-1.5.1-sea-macos-arm64.zip](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/Sled-Storm-Server-1.5.1-sea-macos-arm64.zip) | Extract the standalone executable and its `resources/` folder together for [terminal hosting](#run-sea-from-the-terminal). |
+| [Sled-Storm-Server-1.6.0-macos-arm64.dmg](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/Sled-Storm-Server-1.6.0-macos-arm64.dmg) | Open the disk image and drag the app into **Applications**. |
+| [Sled-Storm-Server-1.6.0-macos-arm64.zip](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/Sled-Storm-Server-1.6.0-macos-arm64.zip) | Extract the ZIP and move **Sled Storm Server.app** into **Applications**. |
+| [Sled-Storm-Server-1.6.0-sea-macos-arm64.zip](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/Sled-Storm-Server-1.6.0-sea-macos-arm64.zip) | Extract the standalone executable and its `resources/` folder together for [terminal hosting](#run-sea-from-the-terminal). |
 
-Download [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/SHA256SUMS) and run
-`shasum -a 256 Sled-Storm-Server-1.5.1-macos-arm64.dmg` in the download folder.
+Download [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SHA256SUMS) and run
+`shasum -a 256 Sled-Storm-Server-1.6.0-macos-arm64.dmg` in the download folder.
 For a ZIP, substitute its filename. Compare the entire hash with the matching line.
 The app has an ad-hoc signature and no Apple notarization.
 
 ## First run
 
-1. Open `Sled-Storm-Server-1.5.1-macos-arm64.dmg` and drag **Sled Storm
+1. Open `Sled-Storm-Server-1.6.0-macos-arm64.dmg` and drag **Sled Storm
    Server** into **Applications**. Eject the disk image after copying.
 2. Open **Sled Storm Server** from **Applications** and choose the folder
    holding the

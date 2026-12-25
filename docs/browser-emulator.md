@@ -36,6 +36,14 @@ state before applying live inputs. The local player view follows the
 controller assignment. A dedicated room can reserve a controller to
 allow in-race rejoin.
 
+During a race a guest runs ahead of the worker by about the time its pads
+need to get there. It marks each pad with the step it belongs to and plays
+it at once. The worker holds an early pad until that step and reports how
+early or late it came, which sets the [lead](../web/netplay-lead.js).
+Netplay replays a step only where another player's pad differs from the
+last one known. A pad that misses its step, a menu, a pause and a hidden
+page fall back to following the worker.
+
 Room identity covers the disc, core and adapter, native build fingerprints,
 BIOS and room options, including the host's split-screen setting. The
 packaged client checks that the invitation's race view matches the live

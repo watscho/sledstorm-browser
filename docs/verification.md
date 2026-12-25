@@ -2,9 +2,19 @@
 
 ## Current status
 
-**Sled Storm Browser 1.5.1** provides [seven desktop downloads](README.md#download-and-launch)
+**Sled Storm Browser 1.6.0** provides [seven desktop downloads](README.md#download-and-launch)
 with a shared SHA256SUMS. The three desktop launchers use one pinned emulator core.
 See the [desktop release procedure](desktop-release.md) for what the checks cover.
+
+Guest steering was measured on 25 December 2026 on one Apple M5 Pro with
+macOS 27.2.1, headless Chromium 158.0.8127.0, a dedicated PAL room under
+`shared-allowed` and a simulated tunnel on loopback. With 120 key changes
+per build at a round trip of 80 ms, the median from key to steering was
+150 ms before and 73 ms after. A solo race took 72 to 75 ms. The 1.6.0 core
+passed a shorter check with two and four players. In every compared step
+the console memory of all players matched the room. A real Cloudflare link
+between two computers and physical controllers remain untested.
+
 Earlier results below describe their original builds and environments.
 
 ## Release checklist
