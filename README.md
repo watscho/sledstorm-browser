@@ -5,47 +5,47 @@ to four players in desktop browsers. A dedicated room keeps the game running
 on the host computer. Players can use a personal camera and the original HUD
 while sharing the game's menus, races and pause state.
 
-**[Download 1.5.1](docs/README.md#download-and-launch)** · **[Windows](#download-and-launch-on-windows)** · **[Linux](#download-and-launch-on-linux)** · **[macOS](docs/sled-storm-server.md#downloads)** · [Join a room](#join-an-existing-room)
+**[Download 1.6.0](docs/README.md#download-and-launch)** · **[Windows](#download-and-launch-on-windows)** · **[Linux](#download-and-launch-on-linux)** · **[macOS](docs/sled-storm-server.md#downloads)** · [Join a room](#join-an-existing-room)
 
 <p align="center">
   <img src="docs/images/sled-storm-pal-cover.jpg" alt="Sled Storm PlayStation PAL cover art" width="320">
 </p>
 
 > [!NOTE]
-> Version 1.5.1 restores internet invitations on all three platforms.
+> In version 1.6.0 guests steer in a race without waiting for the host.
 > Choose **Copy Invite** once connected. Guests of Windows and Linux hosts need their own game files. [Earlier releases](https://github.com/watscho/sledstorm-browser/releases) remain available.
 
 ## Download and launch on Windows
 
-**Free download · Windows 10 and 11 x64 · Version 1.5.1**
+**Free download · Windows 10 and 11 x64 · Version 1.6.0**
 
 Choose one download. Both include the launcher, emulator and local room server.
 
 | Download | First launch |
 | --- | --- |
-| **[Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/SledStorm-1.5.1-win-x64-portable.zip)** | Choose **Extract All**, then run `SledStorm.exe` from the extracted folder. |
-| **[Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/SledStorm-1.5.1-win-x64-setup.exe)** | Run the installer, then open **Start → Sled Storm**. |
+| **[Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SledStorm-1.6.0-win-x64-portable.zip)** | Choose **Extract All**, then run `SledStorm.exe` from the extracted folder. |
+| **[Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SledStorm-1.6.0-win-x64-setup.exe)** | Run the installer, then open **Start → Sled Storm**. |
 
 Select **Browse...** and choose your PAL SLES-02194 game folder with one
 CUE and eleven BIN tracks. Click **Play solo** or **Start room** for local or online multiplayer. The game is not included.
 
 > [!IMPORTANT]
-> Both downloads are unsigned. Check [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/SHA256SUMS) before opening them.
+> Both downloads are unsigned. Check [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SHA256SUMS) before opening them.
 > You need Microsoft Edge and .NET Framework 4.8.
 
-**[Windows setup, profiles and troubleshooting](docs/windows.md)** · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.5.1)
+**[Windows setup, profiles and troubleshooting](docs/windows.md)** · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.6.0)
 
 ## Download and launch on Linux
 
-**Free download · Linux x86-64 · Version 1.5.1**
+**Free download · Linux x86-64 · Version 1.6.0**
 
 Choose one package. Both include the launcher, emulator and local server.
 They share your settings and player profiles.
 
 | Download | First launch |
 | --- | --- |
-| **[AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/SledStorm-1.5.1-x86_64.AppImage)** | [Make the file executable and run it](docs/linux.md#appimage) without installing the launcher. |
-| **[DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/sled-storm_1.5.1_amd64.deb)** | [Install on Ubuntu or Debian](docs/linux.md#debian-package), then open **Sled Storm** in the application menu. |
+| **[AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SledStorm-1.6.0-x86_64.AppImage)** | [Make the file executable and run it](docs/linux.md#appimage) without installing the launcher. |
+| **[DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/sled-storm_1.6.0_amd64.deb)** | [Install on Ubuntu or Debian](docs/linux.md#debian-package), then open **Sled Storm** in the application menu. |
 
 > [!IMPORTANT]
 > Both packages are unsigned. [Verify SHA-256](docs/linux.md#verify-your-download) before running or installing them.
@@ -56,7 +56,7 @@ Click **Choose** and select your own PAL game folder. Click **Solo** or
 player and click **Join room**. The Linux launcher supports up to four
 players on one computer. Use **Copy Invite** to invite remote players.
 
-**[Linux setup and troubleshooting](docs/linux.md)** · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/SHA256SUMS) · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.5.1)
+**[Linux setup and troubleshooting](docs/linux.md)** · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SHA256SUMS) · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.6.0)
 
 ## Choose how to run it
 
@@ -166,8 +166,8 @@ saved ZIP again in **Game files**. [Disc setup](docs/setup.md#add-the-game-files
 
 ## Release status
 
-[Version 1.5.1](https://github.com/watscho/sledstorm-browser/releases/tag/v1.5.1) brings all seven
-desktop packages together with one [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.5.1/SHA256SUMS).
+[Version 1.6.0](https://github.com/watscho/sledstorm-browser/releases/tag/v1.6.0) brings all seven
+desktop packages together with one [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SHA256SUMS).
 The Windows and Linux packages are unsigned. The Mac app uses an ad-hoc
 signature and has not been notarized by Apple.
 

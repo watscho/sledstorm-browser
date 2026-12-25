@@ -11,6 +11,8 @@ Play solo, host a local room or invite friends online. Local play continues whil
 
 Check your chosen file against [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v@VERSION@/SHA256SUMS). Windows and Linux packages are unsigned. The Mac app uses an ad-hoc signature without Apple notarization. Keep device protections enabled.
 
+**New in this version.** In a race guests now steer without waiting for the host. Before, every turn was late by the round trip. Menus still follow the host. Only the host needs to update.
+
 **Multiplayer.** All three platforms create private internet invitations using Cloudflare Tunnel. Windows and Linux guests need their own game files. Export important saves before updating. See the [installation and profile guides](https://github.com/watscho/sledstorm-browser/blob/@SHA@/docs/README.md#download-and-launch).
 
 The packages share the same verified emulator core, renderer and player synchronization code. Automated recovery checks use synthetic state. They do not qualify a real four-player race on every system.

@@ -19,8 +19,8 @@ export const desktopMode = (env = process.env) => env.SLED_DESKTOP_RELEASE === '
 export const desktopLicenses = ['Node-LICENSE.txt', 'RetroArch-COPYING.txt', 'PCSX-ReARMed-COPYING.txt',
   'Lightrec-COPYING.txt', 'libchdr-LICENSE.txt'];
 export const desktopPins = {
-  'network-core.data': '94e26b70b2f4ad60906820fa57b3adad1ca11da4e117282b2963032c1877f849',
-  'native-build.json': 'e9fbd86845369dfaab5e2e777ae41f911b9eb2d1b7dbac42cc120a070b0470d4',
+  'network-core.data': 'ce62767ee2d7f6f99aac562ea80967697d8018ba055216fe9eded5e139614a56',
+  'native-build.json': '8a33539f3b3423b0f51d42de94617f084d6197eb9f6dc7a96d30e0ef2c4809c9',
   'enge-hardware.js': 'a7ace2c514ba29a141d2943c3ff2a21e7e206fc013a53618d0083aeb911bbaa2',
 };
 
@@ -36,8 +36,8 @@ const WEB_SOURCE_FILES = [
   'disc-pages.js', 'disc-parts.js', 'disc-sheet.js', 'disc-source.js', 'disc-zip.js', 'display.js',
   'game-data-folder.js', 'graphics-presets.js', 'hardware-preview.js', 'index.html', 'invitation.js',
   'launch-mode.js', 'lobby-mountains.svg', 'lobby-snow-trail.svg', 'lobby-ui.js', 'local-disc.js', 'netplay-downlink.js',
-  'netplay-wire.js', 'pal-profile.js', 'performance-metrics.js', 'performance-ui.js', 'playstation-controller.svg',
-  'retroarch-netplay.js', 'room-identity.js', 'room-restore.js', 'save-file.js', 'save-manager.js',
+  'netplay-lead.js', 'netplay-wire.js', 'pal-profile.js', 'performance-metrics.js', 'performance-ui.js', 'playstation-controller.svg',
+  'render-relief.js', 'retroarch-netplay.js', 'room-identity.js', 'room-restore.js', 'save-file.js', 'save-manager.js',
   'save-storage.js', 'shaders/crt-lottes.glsl', 'shaders/sharp-bilinear.glsl',
   'sled-storm-logo.png', 'sled-storm-pal-cover.jpg', 'solo-save.js', 'style.css',
 ];
@@ -57,6 +57,13 @@ export async function checkNativePatches(build) {
     if (build.patches[path] !== await sha256File(join(repoRoot, path))) {
       throw new Error(`Native build differs from ${path}. ${rebuild}`);
     }
+  }
+}
+
+/** The prepared core carries the project's socket code, which native-build.json does not cover. */
+export function checkSocketCode(loader, source) {
+  if (!loader.includes(source)) {
+    throw new Error('The prepared core has other socket code. Run tools/prepare-emulator.py --native.');
   }
 }
 
@@ -127,6 +134,8 @@ export async function stageResources(target, { candidate = false } = {}) {
   const names = Object.keys((await readJson(lockPath)).files);
   const sources = [corePath, buildPath, ...names.map(name => join(vendor, name))];
   if (!(await Promise.all(sources.map(exists))).every(Boolean)) return { emulator: null, cloudflared, chromium };
+  checkSocketCode(await run('/usr/bin/unzip', ['-p', corePath, 'pcsx_rearmed_libretro.js']),
+    await readFile(join(repoRoot, 'research', 'emulator', 'retroarch-socket.js'), 'utf8'));
   const renderer = join(web, HARDWARE_RENDERER_FILE);
   if (locked) {
     const { checkPrebuilt } = await import('../../packaging/windows/payload.mjs');

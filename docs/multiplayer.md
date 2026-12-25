@@ -66,6 +66,19 @@ A room has up to four controllers. On a verified PAL disc, the host chooses
 layout. The view applies to everyone in the room. Stop and start the server
 to change it.
 
+## Steering over the internet
+
+In a race your own sled answers as quickly as in single player. This works
+while a message takes less than about half a second to the host and back.
+On a slower connection your sled can jump after a turn. The other players'
+turns still have to travel, so their sleds can shift slightly when they
+change direction. Menus follow the room and feel the full delay of the
+connection.
+
+Everyone in a room runs the host's version, so guests have nothing to
+update. If the race stutters on your computer, choose the **Performance**
+preset and close other busy programs.
+
 ## Reconnect or stop
 
 Reopen the same invitation in the same browser at the same address and

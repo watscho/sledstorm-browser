@@ -3,6 +3,17 @@
 All notable changes to this browser wrapper are recorded here. Versions use
 semantic versioning for the browser wrapper.
 
+## 1.6.0 - 2026-12-25
+
+- Let guests steer without waiting for the room. In a race their own
+  controls now act as fast as in a solo race. Before, every turn was late
+  by the round trip to the host. Menus still follow the room. Only the
+  host needs this version.
+- Correct the other players' moves in the idle time between steps, so that
+  pictures stay even while several players steer.
+- Shorten each console step, and leave out single pictures before a slow
+  computer falls behind the race.
+
 ## 1.5.1 - 2026-12-16
 
 - Restore internet invitations on macOS, Windows and Linux with Cloudflare Tunnel.

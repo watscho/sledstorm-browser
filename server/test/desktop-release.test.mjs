@@ -11,7 +11,7 @@ test('only the reviewed snapshot can supply locked release inputs', async () => 
   const inputs = await assetPaths();
   requireInputs(inputs);
   assert.equal(inputURL('network-core.data'),
-    'https://raw.githubusercontent.com/watscho/sledstorm-browser/1f490174d6466cb0470da8835b71db0bc258f7ce/inputs/network-core.data');
+    'https://raw.githubusercontent.com/watscho/sledstorm-browser/1f5deecfc0577773f808b6f6eee661f634a70306/inputs/network-core.data');
   for (const name of ['../foo', '/root', 'x?a', 'a//x', 'https://example.test/x', 'a%2fb'])
     assert.throws(() => inputURL(name));
   inputs.delete('network-core.data');
@@ -43,6 +43,15 @@ test('Mac desktop mode requires a tunnel program and locked emulator resources',
   assert.match(await read('server/src/serve.ts'), /tunnels: unprobed/);
   assert.match(await read('server/scripts/macos-release.mjs'), /checkDesktopResources\(manifest\)/);
   assert.match(await read('web/app.js'), /'#copy-invite'\)\.hidden = [^;]*localOnly/);
+});
+
+test('a prepared core with older socket code never reaches a Mac package', async () => {
+  const { checkSocketCode } = await import('../scripts/stage-resources.mjs');
+  const socket = await read('research/emulator/retroarch-socket.js');
+  checkSocketCode('Module["callMain"]=callMain;\n' + socket + '\nrun();', socket);
+  for (const loader of ['', 'Module["callMain"]=callMain;', socket.replace('sledRead', 'sledSeen')])
+    assert.throws(() => checkSocketCode(loader, socket), /prepare-emulator\.py --native/);
+  assert.match(await read('server/scripts/stage-resources.mjs'), /checkSocketCode\(await run\('\/usr\/bin\/unzip', \['-p', corePath/);
 });
 
 test('both hosted build scripts restrict the desktop exception to the shared main job', async () => {

@@ -1,4 +1,4 @@
-// Read exactly the 16 files previously reviewed and published for Linux.
+// Read exactly the 16 reviewed files of the release-inputs branch for this version.
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -7,7 +7,7 @@ import { readJson, repoRoot } from '../../server/scripts/lib.mjs';
 import { assetPaths } from '../windows/private-inputs.mjs';
 import { checkPrebuilt, verifyDigest } from '../windows/payload.mjs';
 
-const revision = '1f490174d6466cb0470da8835b71db0bc258f7ce';
+const revision = '1f5deecfc0577773f808b6f6eee661f634a70306';
 const inputRoot = 'https://raw.githubusercontent.com/watscho/sledstorm-browser/' + revision + '/inputs/';
 
 export function inputURL(name) {
@@ -23,7 +23,7 @@ export function acceptInput(name, bytes, expected) {
 export function requireInputs(inputs) {
   const spec = [...inputs].map(([key, value]) => [key, value.sha256]).sort();
   acceptInput('desktop input list', JSON.stringify(spec),
-    'a6ae743ac034baf64f1df1591f5ab76c7024b62539792102126e271eec9a1174');
+    'f34dbc5474bd2491baa431f4703cc0c2f33622c7bd23f9c4a0945b18740f2019');
 }
 
 async function provision() {

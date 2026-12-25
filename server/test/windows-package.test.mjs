@@ -31,7 +31,7 @@ test('Windows uses the release web allowlist and identical local host and netpla
 });
 
 test('rejects altered, absent and malformed digests and keeps the audited native core', () => {
-  assert.equal(pins['network-core.data'], '94e26b70b2f4ad60906820fa57b3adad1ca11da4e117282b2963032c1877f849');
+  assert.equal(pins['network-core.data'], 'ce62767ee2d7f6f99aac562ea80967697d8018ba055216fe9eded5e139614a56');
   assert.equal(pins['enge-hardware.js'], 'a7ace2c514ba29a141d2943c3ff2a21e7e206fc013a53618d0083aeb911bbaa2');
   for (const hash of Object.values(pins)) {
     verifyDigest('fixture', hash, hash);

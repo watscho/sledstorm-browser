@@ -14,13 +14,32 @@ publish automatically or retain extra Actions artifacts.
    download links, package filenames and [notes template](../packaging/release/notes.md).
 2. Keep the approved core, native metadata, renderer, emulator assets and
    notices pinned in [inputs.mjs](../packaging/release/inputs.mjs). The workflow
-   loads those 16 files from the reviewed Linux snapshot and checks the full list,
-   individual SHA-256 values and native source pins. It does not compile a core
-   from the development tools in this checkout. A clean rebuild from those tools
-   has not been qualified against the release core.
+   loads those 16 files from one reviewed commit and checks the full list,
+   individual SHA-256 values and native source pins. It does not compile a core.
+   For a changed core follow [New emulator inputs](#new-emulator-inputs) first.
 3. Run `python3 -B packaging/release/test_release.py` and
    `node --test server/test/desktop-release.test.mjs` before submitting changes.
    Review the source diff and use the repository owner's authorized push process.
+
+## New emulator inputs
+
+Changes to `tools/prepare-emulator-native.py`, `research/emulator/` or
+`emulator.lock.json` need a new core.
+
+1. In a fresh clone or worktree without `.cache`, run
+   `python3 tools/build-emulator.py` and then
+   `python3 tools/prepare-emulator.py --native`. The second step alone is
+   enough for `research/emulator/retroarch-socket.js`. It adds that code to
+   the core archive, and Mac builds refuse an archive with other socket code.
+   Two builds of the same sources differ only in their build time.
+2. Commit the 16 files under `inputs/` to a new `release-inputs-<VERSION>`
+   branch. Take the unchanged ones from the previous inputs commit.
+3. Set the commit and the list digest in `packaging/release/inputs.mjs`, the
+   core and `native-build.json` digests in `server/scripts/stage-resources.mjs`
+   and the patch tool digest in `packaging/windows/payload.mjs`. Update
+   their tests.
+4. With approval, push that branch before the version change reaches `main`.
+   The workflow downloads the files from GitHub by commit.
 
 ## Check the draft
 
