@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { readJson, repoRoot } from '../../server/scripts/lib.mjs';
 import { assetPaths } from '../windows/private-inputs.mjs';
@@ -26,6 +27,23 @@ export function requireInputs(inputs) {
     'f34dbc5474bd2491baa431f4703cc0c2f33622c7bd23f9c4a0945b18740f2019');
 }
 
+// Hosted runners share their addresses, so GitHub sometimes refuses a file for a while.
+export async function fetchInput(name, get = fetch, wait = pause) {
+  const pauses = [5000, 15000, 45000];
+  for (;;) {
+    let reason;
+    try {
+      const response = await get(inputURL(name), {redirect: 'error', signal: AbortSignal.timeout(90000)});
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+      reason = 'HTTP ' + response.status;
+    } catch (error) {
+      reason = error.message;
+    }
+    if (!pauses.length) throw new Error(`Release input unavailable: ${name} (${reason})`);
+    await wait(pauses.shift());
+  }
+}
+
 async function provision() {
   const env = process.env;
   if (env.GITHUB_ACTIONS !== 'true' || env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
@@ -37,9 +55,7 @@ async function provision() {
   const target = join(repoRoot, 'inputs');
   await mkdir(target);
   for (const [name, {sha256}] of inputs) {
-    const response = await fetch(inputURL(name), {redirect: 'error', signal: AbortSignal.timeout(90000)});
-    if (!response.ok) throw new Error('Release input unavailable: ' + name);
-    const bytes = Buffer.from(await response.arrayBuffer());
+    const bytes = await fetchInput(name);
     acceptInput(name, bytes, sha256);
     const file = join(target, name);
     await mkdir(dirname(file), {recursive: true});

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { assetPaths } from '../../packaging/windows/private-inputs.mjs';
-import { acceptInput, inputURL, requireInputs } from '../../packaging/release/inputs.mjs';
+import { acceptInput, fetchInput, inputURL, requireInputs } from '../../packaging/release/inputs.mjs';
 
 const read = path => readFile(new URL('../../' + path, import.meta.url), 'utf8');
 
@@ -27,6 +27,30 @@ test('reject altered emulator inputs before any platform stages them', () => {
   assert.throws(() => acceptInput('network-core.data', Buffer.from('tampered'), hash));
   assert.throws(() => acceptInput('network-core.data', bytes, undefined));
 });
+
+test('a busy download server gets four tries before a release input counts as missing', async () => {
+  const pauses = [];
+  const wait = async ms => { pauses.push(ms); };
+  const answers = [async () => new Response('busy', {status: 429}), async () => { throw new TypeError('reset'); },
+    async () => new Response('fixture')];
+  const urls = [];
+  const bytes = await fetchInput('network-core.data', url => { urls.push(url); return answers.shift()(); }, wait);
+  assert.equal(bytes.toString(), 'fixture');
+  assert.deepEqual(urls, Array(3).fill(inputURL('network-core.data')));
+  assert.deepEqual(pauses, [5000, 15000]);
+  let tries = 0;
+  await assert.rejects(fetchInput('network-core.data', async () => { tries++; return new Response('', {status: 429}); }, wait),
+    /Release input unavailable: network-core\.data \(HTTP 429\)/);
+  assert.equal(tries, 4);
+});
+
+test('the Linux build fetches its pinned runtime without the shared API limit', async () => {
+  const script = await read('packaging/linux/build.sh');
+  assert.doesNotMatch(script, /api\.github\.com/);
+  assert.match(script, /fetch runtime https:\/\/github\.com\/AppImage\/type2-runtime\/releases\/download\/continuous\/runtime-x86_64 \\\n    617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46/);
+  assert.equal(script.match(/--retry 4 --retry-all-errors/g).length, 2);
+});
+
 test('Mac desktop mode requires a tunnel program and locked emulator resources', async () => {
   const { desktopMode, checkDesktopResources } = await import('../scripts/stage-resources.mjs');
   const { pins } = await import('../../packaging/windows/payload.mjs');

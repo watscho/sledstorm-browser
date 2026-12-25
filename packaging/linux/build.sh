@@ -24,12 +24,12 @@ deb="$out/sled-storm_${version}_amd64.deb"
 
 fetch() {
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-        --retry 2 --max-time 120 -H "Accept: application/octet-stream" -o "$work/$1" "$2"
+        --retry 4 --retry-all-errors --max-time 120 -o "$work/$1" "$2"
     printf '%s  %s\n' "$3" "$work/$1" | sha256sum -c -
 }
 fetch node.tar.xz https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.xz \
     5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
-fetch runtime https://api.github.com/repos/AppImage/type2-runtime/releases/assets/657374641 \
+fetch runtime https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 \
     617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46
 fetch AppImage-LICENSE.txt https://raw.githubusercontent.com/AppImage/type2-runtime/fedfad51acc2860b2916a1eef32ba4a500ff31ef/LICENSE \
     aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1
@@ -37,7 +37,7 @@ tar -xJf "$work/node.tar.xz" -C "$work" --strip-components=2 node-v26.13.1-linux
 node="$work/node"
 "$node" -e 'if(process.arch !== "x64" || process.version !== "v26.13.1") process.exit(1)'
 ws=https://registry.npmjs.org/ws/-/ws-8.23.2.tgz
-curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 60 "$ws" -o "$work/ws.tgz"
+curl -fsSL --proto '=https' --proto-redir '=https' --retry 4 --retry-all-errors --max-time 60 "$ws" -o "$work/ws.tgz"
 "$node" packaging/windows/verify-ws.mjs "$work/ws.tgz" "$ws"
 tar -xzf "$work/ws.tgz" -C "$work"
 "$node" --test server/test/linux-package.test.mjs web/{launch-mode,retroarch-pacing,retroarch-netplay,room-restore}.test.mjs
