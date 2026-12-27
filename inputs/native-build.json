@@ -1,0 +1,28 @@
+{
+  "core": {
+    "url": "https://github.com/EmulatorJS/pcsx_rearmed",
+    "commit": "f29871dde1742cafb0ab56ba33636a8600bbbd80",
+    "path": ".cache/pcsx-sources"
+  },
+  "frontend": {
+    "url": "https://github.com/EmulatorJS/RetroArch",
+    "commit": "6dd4353937ef48b6ec0bfbdbb15d1c5992d86927",
+    "path": ".cache/emulator-retroarch"
+  },
+  "sdk": {
+    "url": "https://github.com/emscripten-core/emsdk.git",
+    "commit": "35659964bc2762fffec0d257997fb61475f765b7",
+    "path": ".cache/emulator-emsdk",
+    "version": "6.0.13"
+  },
+  "files": {
+    "pcsx_rearmed_libretro.js": "2a2f09a878ca92461732656e196ca03c23047efb83872764e2e2e06dba657f85",
+    "pcsx_rearmed_libretro.wasm": "3bac9ce9e9a1a31685c1e5d77779a5adb02b76dbfbd5e8e19f22f77dc0a98f1a"
+  },
+  "patches": {
+    "tools/prepare-emulator-native.py": "3a739d059ac4f694e60fba3b9a7c0d1a575455d641d4de956ddfc01b97de0334",
+    "research/emulator/sled-enhanced.c": "27795717293402f76242392e5354cb065b08fa46f85bb22fd70e8d492947ffbe",
+    "research/emulator/sled-view.c": "3a0cf6bfd1a8cf6b4a70ad02ca3fdf5a032b6404323d532fd1a04af520ebf48d",
+    "research/emulator/sled-view.h": "649e0921d012eebb532fe8f6b6c239864f272b42a0eddd924b4945c97345923b"
+  }
+}
