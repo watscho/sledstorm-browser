@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import net from 'node:net';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { WebSocket } from 'ws';
@@ -250,4 +251,20 @@ test('the host\'s changed-files answer reaches a guest with its mark (D102)', as
       }
     }
   } finally { gateway.close(); source.close(); }
+});
+
+test('a refused caller who breaks off at once does not take the gateway down', async () => {
+  const gateway = createPublicGateway({ port: 0, mirrorPort: 0, netplay: 1, accessToken: 'a'.repeat(48) });
+  await Promise.all([once(gateway, 'listening'), once(gateway.mirrorServer, 'listening')]);
+  try {
+    for (const { port } of [gateway.address(), gateway.mirrorServer.address()]) {
+      const socket = net.connect(port, '127.0.0.1');
+      await once(socket, 'connect');
+      const refused = once(port === gateway.address().port ? gateway : gateway.mirrorServer, 'upgrade');
+      socket.write('GET /netplay HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n', () => socket.resetAndDestroy());
+      const [, answered] = await refused;
+      await new Promise(resolve => answered.once('close', resolve));
+    }
+    assert.equal(gateway.listening, true);
+  } finally { gateway.close(); }
 });

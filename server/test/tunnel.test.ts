@@ -127,6 +127,30 @@ test('restarts are bounded and a new start tries again', async t => {
   await until('failed again', () => instance.state() === 'failed');
 });
 
+test('a refusal by Cloudflare is named, and each new reason is reported', async t => {
+  const reasons: (string | null)[] = [];
+  const made = await tunnel(t, [{ neverReady: true }, { refused: 429 }, { refused: 503 }, { exitAfterMs: 0 }], {
+    timing: { readyMs: 150, restartDelaysMs: [20, 20, 20] },
+    onChange: () => reasons.push(made.instance.failure() && `${made.instance.state()}: ${made.instance.failure()} ${made.instance.refused()}`),
+  });
+  made.instance.start();
+  await made.until('failed', () => made.instance.state() === 'failed');
+  assert.deepEqual(reasons, [null,
+    'retrying: Cloudflare did not register a tunnel before the timeout. false',
+    'retrying: Cloudflare refused to give out an address: too many requests (status 429). true',
+    'retrying: Cloudflare refused to give out an address (status 503). true',
+    'failed: cloudflared exited unexpectedly. false']);
+  assert.equal((await made.started()).length, 4, 'a refusal changes neither the number of restarts nor their pauses');
+});
+
+test('a refusal is forgotten once the tunnel is online', async t => {
+  const { instance, until } = await tunnel(t, [{ refused: 429 }, {}]);
+  instance.start();
+  await until('refused', () => instance.refused());
+  await until('online', () => instance.state() === 'online');
+  assert.deepEqual([instance.failure(), instance.refused()], [null, false]);
+});
+
 test('a failed tunnel can be started again from the very report of its failure', async t => {
   let asked = false;
   const made = await tunnel(t, [{ exitAfterMs: 0 }, { readyAfterMs: 50 }], {

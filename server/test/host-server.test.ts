@@ -185,7 +185,7 @@ test('the control listener answers only its own host, origin and credential', as
   let quits = 0;
   const hostStatus = { state: 'needs_setup', tunnel: 'off' };
   let links: { url: string | null; localUrl: string | null } = { url: null, localUrl: null };
-  const host = await startHostServer({ panelRoot, version: '9.9.9', onQuit: () => { quits += 1; }, status: () => hostStatus,
+  const host = await startHostServer({ panelRoot, version: '9.9.9', revision: 'abc1234', onQuit: () => { quits += 1; }, status: () => hostStatus,
     invitation: () => links, control: standInControl().control });
   const quitCount = () => quits;
   try {
@@ -195,7 +195,7 @@ test('the control listener answers only its own host, origin and credential', as
     assert.equal(status.headers['cache-control'], 'no-store');
     const report = JSON.parse(status.body) as Record<string, unknown>;
     assert.deepEqual(report, { application: 'Sled Storm Server', version: '9.9.9', instance: host.instance,
-      pid: process.pid, startedAt: host.startedAt, host: hostStatus });
+      pid: process.pid, startedAt: host.startedAt, revision: 'abc1234', host: hostStatus });
     hostStatus.state = 'online';
     assert.equal((JSON.parse((await call(host.port, 'GET', '/api/status', bearer)).body) as { host: { state: string } }).host.state,
       'online', 'the status is read on every request');

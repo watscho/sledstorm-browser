@@ -78,6 +78,75 @@ test('the separate mirror forwards the first ordered input and binds to its prim
   }
 });
 
+test('the gateway times every route of a guest and tells only that guest', { timeout: 6000 }, async () => {
+  const relay = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await once(relay, 'listening');
+  const access = 'a'.repeat(48), key = 'b'.repeat(48);
+  const gateway = createPublicGateway({ port: 0, netplay: relay.address().port, accessToken: access, pingMs: 20 });
+  await once(gateway, 'listening');
+  const address = `127.0.0.1:${gateway.address().port}`;
+  const headers = { cookie: `sled_access=${access}` };
+  const sockets = [];
+  const connect = (path, delay) => {
+    const ws = new WebSocket(`ws://${address}${path}?duplex=${key}`, { origin: `http://${address}`, headers, autoPong: false });
+    ws.on('ping', data => setTimeout(() => { if (ws.readyState === WebSocket.OPEN) ws.pong(data); }, delay));
+    sockets.push(ws);
+    return ws;
+  };
+  const stats = (query = `?duplex=${key}`, options = { headers }) => fetch(`http://${address}/netplay-stats${query}`, options);
+  try {
+    const accepted = once(relay, 'connection');
+    const primary = connect('/netplay', 60);
+    await once(primary, 'open');
+    const [upstream] = await accepted;
+    const arrived = [];
+    upstream.on('message', (data, binary) => arrived.push(binary ? data[0] : data.toString()));
+    const ready = once(primary, 'message');
+    upstream.send('{"type":"ready","slot":0}');
+    await ready;
+    assert.equal((await stats()).status, 404, 'nothing is measured before the guest is synchronized');
+    const mirror = connect('/netplay-mirror', 5);
+    await once(mirror, 'open');
+    const synchronized = once(upstream, 'message');
+    primary.send('{"type":"synchronized"}');
+    await synchronized;
+    const pads = once(upstream, 'message');
+    mirror.send(sequencePacket(0, Uint8Array.of(10)));
+    await pads;
+    primary.send(sequencePacket(0, Uint8Array.of(10)));
+    primary.send(sequencePacket(1, Uint8Array.of(11)));
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert.deepEqual(arrived, ['{"type":"synchronized"}', 10, 11]);
+
+    const answer = await stats();
+    assert.equal(answer.status, 200);
+    assert.equal(answer.headers.get('cache-control'), 'no-store');
+    const report = await answer.json();
+    assert.deepEqual([report.packets, report.contested], [2, 1]);
+    assert.equal(report.routes.fallback.first, 1);
+    assert.equal(report.routes.primary.later, 1);
+    assert.ok(report.routes.primary.roundTripMs.count >= 3);
+    assert.ok(report.routes.primary.roundTripMs.p50 >= 55, 'the slow route shows its delay');
+    assert.ok(report.routes.fallback.roundTripMs.p50 < report.routes.primary.roundTripMs.p50 - 20);
+
+    assert.equal((await stats(undefined, {})).status, 401);
+    assert.equal((await stats(`?duplex=${'c'.repeat(48)}`)).status, 404);
+    for (const query of ['', '?duplex=1', `?downlink=${key}`, `?duplex=${key}&x=1`])
+      assert.equal((await stats(query)).status, 403, query);
+    assert.equal((await stats(undefined, { method: 'POST', headers })).status, 403);
+
+    const closed = once(upstream, 'close');
+    primary.close();
+    await closed;
+    assert.equal((await stats()).status, 404);
+  } finally {
+    for (const ws of sockets) ws.terminate();
+    for (const ws of relay.clients) ws.terminate();
+    gateway.close();
+    relay.close();
+  }
+});
+
 test('the private gateway mirrors small downlink packets and keeps uplink and snapshots on the primary', { timeout: 6000 }, async () => {
   const relay = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await once(relay, 'listening');

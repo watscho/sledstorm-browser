@@ -2,7 +2,7 @@
 
 ## Download and launch
 
-**Free desktop release 1.6.0** · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.6.0) · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SHA256SUMS)
+**Free desktop release 1.7.0** · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.7.0) · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SHA256SUMS)
 
 Choose one file and verify its checksum. Solo and local rooms run on one computer.
 Internet invitations use Cloudflare Tunnel. Supply your own game files. Windows and Linux packages
@@ -10,9 +10,9 @@ are unsigned. The Mac app uses an ad-hoc signature without notarization.
 
 | Platform | Free downloads | Start here |
 | --- | --- | --- |
-| **Windows 10 and 11 x64** · 1.6.0 | [Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SledStorm-1.6.0-win-x64-portable.zip) · [Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SledStorm-1.6.0-win-x64-setup.exe) | [Verify the download and start playing](windows.md) |
-| **Linux x86-64** · 1.6.0 | [AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SledStorm-1.6.0-x86_64.AppImage) · [DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/sled-storm_1.6.0_amd64.deb) | [Verify the download and start playing](linux.md) |
-| **macOS 15+** · Apple Silicon | [DMG](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/Sled-Storm-Server-1.6.0-macos-arm64.dmg) · [App ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/Sled-Storm-Server-1.6.0-macos-arm64.zip) · [Standalone ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/Sled-Storm-Server-1.6.0-sea-macos-arm64.zip) | [Install and open the Mac app](sled-storm-server.md#downloads) |
+| **Windows 10 and 11 x64** · 1.7.0 | [Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SledStorm-1.7.0-win-x64-portable.zip) · [Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SledStorm-1.7.0-win-x64-setup.exe) | [Verify the download and start playing](windows.md) |
+| **Linux x86-64** · 1.7.0 | [AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SledStorm-1.7.0-x86_64.AppImage) · [DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/sled-storm_1.7.0_amd64.deb) | [Verify the download and start playing](linux.md) |
+| **macOS 15+** · Apple Silicon | [DMG](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/Sled-Storm-Server-1.7.0-macos-arm64.dmg) · [App ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/Sled-Storm-Server-1.7.0-macos-arm64.zip) · [Standalone ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/Sled-Storm-Server-1.7.0-sea-macos-arm64.zip) | [Install and open the Mac app](sled-storm-server.md#downloads) |
 
 **Windows quick start** — Extract the Portable ZIP and open `SledStorm.exe`,
 or run Setup and choose **Start → Sled Storm**. Select your PAL game folder

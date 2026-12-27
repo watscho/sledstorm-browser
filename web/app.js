@@ -1347,7 +1347,7 @@ function startPerformanceDiagnostics() {
       preset: lobby.graphics().preset,
       memoryBytes: module.HEAPU8?.byteLength,
     };
-  }, showActionNotice);
+  }, showActionNotice, async () => retroRoom?.measureRoutes?.());
 }
 
 // Raw console-step probe retained under the friendly performance panel.

@@ -54,7 +54,11 @@ changing transport or rendering.
 Internet play uses an authenticated Quick Tunnel gateway. Dedicated
 clients can mirror small Netplay packets across the primary and mirror
 paths. The first copy is used, and large transfers stay on the primary
-path. The primary connector can fall back from QUIC to HTTP/2. Keep
+path. The primary connector can fall back from QUIC to HTTP/2.
+The gateway times each route with WebSocket pings, which browsers answer
+without the page. It and the page count which
+[route](../web/netplay-routes.js) brings each packet first. A guest reads
+the gateway's part at `/netplay-stats` with its own delivery key. Keep
 COOP/COEP isolation and HTTPS/WSS on a custom deployment.
 
 ## Game-data delivery

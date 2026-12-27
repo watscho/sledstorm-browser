@@ -680,6 +680,13 @@ test('a tunnel that fails leaves the local game working and the host degraded', 
   assert.equal((await fetch(`http://127.0.0.1:${gamePort}/session-info`)).status, 200);
 });
 
+test('the status says when Cloudflare refuses an address', async t => {
+  const { host } = await service(t, { tunnel: { launches: [{ refused: 429 }], timing: { restartDelaysMs: [] } } });
+  const status = await host.start();
+  assert.deepEqual([status.state, status.tunnel, status.problem], ['degraded', 'failed', { component: 'tunnel', refused: true,
+    message: 'Cloudflare refused to give out an address: too many requests (status 429).' }]);
+});
+
 test('a tunnel that dies gets a new address and the link changes', async t => {
   const { host } = await service(t, { accessToken: token, tunnel: { launches: [{ exitAfterMs: 500 }, {}] } });
   assert.equal((await host.start()).state, 'online');

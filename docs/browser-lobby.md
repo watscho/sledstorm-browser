@@ -81,7 +81,8 @@ Open **Performance** below the game. PAL targets 50 console steps/s.
 Game speed counts progress through the live console timeline. Browser
 smoothness measures animation intervals separately. Room sync reports
 catch-up, backlog and age of the latest confirmation. Interpret those
-metrics separately from painted FPS and input latency.
+metrics separately from painted FPS and input latency. Guests on an
+invitation link also see their [connection](multiplayer.md#check-your-connection).
 
 **Download report** saves a JSON summary with current settings and recent
 measurements. Keep the renderer, browser and room topology with the

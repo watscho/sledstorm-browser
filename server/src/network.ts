@@ -28,6 +28,12 @@ export interface GatewayOptions {
   maxPayload?: number;
   mirrorPort?: number;
   getMirrorOrigin?: () => string | undefined;
+  /** How often each route of a synchronized guest is timed. */
+  pingMs?: number;
+  /** How long a synchronized guest keeps its place in the room without a main connection. */
+  holdMs?: number;
+  /** How long it keeps that place when no mirror is open either. */
+  unreachableMs?: number;
 }
 
 export type Gateway = Server & { mirrorServer?: Server };

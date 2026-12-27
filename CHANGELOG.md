@@ -3,6 +3,23 @@
 All notable changes to this browser wrapper are recorded here. Versions use
 semantic versioning for the browser wrapper.
 
+## 1.7.0 - 2026-12-27
+
+- Keep guests in the race when the main internet route drops. The game goes
+  on over the backup route and connects again by itself, with the same
+  controller. Before, the guest had to open the invitation again.
+- Keep the server running when a refused caller breaks off its connection.
+- Say on the connection card when Cloudflare refuses to create an invite link,
+  for example after too many requests. Before, it said only that `cloudflared`
+  had exited.
+- Show the version and the commit of the running build in the server window.
+- Keep only the newest build in `dist`. After a successful package build,
+  everything else there moves to Trash. A build stops while the server runs
+  from `dist`.
+- Show guests who join through the invitation link their round trip to the
+  host, the backup route's share and the longest gap under **Performance**.
+  The downloaded report adds the numbers of each route in both directions.
+
 ## 1.6.0 - 2026-12-25
 
 - Let guests steer without waiting for the room. In a race their own

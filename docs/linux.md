@@ -1,15 +1,15 @@
 # Linux downloads and first launch
 
-**Sled Storm Browser 1.6.0** is a free download for **Linux x86-64** on Intel and AMD desktops.
+**Sled Storm Browser 1.7.0** is a free download for **Linux x86-64** on Intel and AMD desktops.
 Choose one package. Both include the launcher, Node.js, emulator and local server.
 Bring your own game files. The packages contain no game disc, external BIOS or saves.
 
 | Download | Choose this if you want to… |
 | --- | --- |
-| **[AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SledStorm-1.6.0-x86_64.AppImage)** | Run the launcher from a single file without installing it. |
-| **[DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/sled-storm_1.6.0_amd64.deb)** | Install on Ubuntu or Debian and launch from the application menu. |
+| **[AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SledStorm-1.7.0-x86_64.AppImage)** | Run the launcher from a single file without installing it. |
+| **[DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/sled-storm_1.7.0_amd64.deb)** | Install on Ubuntu or Debian and launch from the application menu. |
 
-[Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.6.0) · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SHA256SUMS)
+[Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.7.0) · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SHA256SUMS)
 
 ## Before launch
 
@@ -17,7 +17,7 @@ Use a regular desktop account with system Python 3.9 or newer, PyGObject for GTK
 
 ## Verify your download
 
-Both packages are unsigned. Save [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.6.0/SHA256SUMS) and your chosen package in the same folder. Open a terminal in that folder and run
+Both packages are unsigned. Save [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SHA256SUMS) and your chosen package in the same folder. Open a terminal in that folder and run
 
 ~~~sh
 sha256sum --ignore-missing -c SHA256SUMS
@@ -31,14 +31,14 @@ If the check fails, discard the file and download it again from the release page
 On Ubuntu, install any missing GTK bindings with `sudo apt install python3-gi gir1.2-gtk-3.0`. In the download folder run
 
 ~~~sh
-chmod +x SledStorm-1.6.0-x86_64.AppImage
-./SledStorm-1.6.0-x86_64.AppImage
+chmod +x SledStorm-1.7.0-x86_64.AppImage
+./SledStorm-1.7.0-x86_64.AppImage
 ~~~
 
 If your desktop cannot mount AppImages with FUSE, use the following command. This mode needs temporary disk space.
 
 ~~~sh
-./SledStorm-1.6.0-x86_64.AppImage --appimage-extract-and-run
+./SledStorm-1.7.0-x86_64.AppImage --appimage-extract-and-run
 ~~~
 
 Remove the AppImage file to uninstall.
@@ -48,7 +48,7 @@ Remove the AppImage file to uninstall.
 On Ubuntu or compatible Debian systems run
 
 ~~~sh
-sudo apt install ./sled-storm_1.6.0_amd64.deb
+sudo apt install ./sled-storm_1.7.0_amd64.deb
 sled-storm
 ~~~
 
@@ -69,6 +69,7 @@ Since version 1.5.1, **Start room** also starts Cloudflare Tunnel. Once **Online
 appears, use **Copy Invite**. Guests need their own game files. The room stays
 available locally during automatic reconnection. After a failure, open
 **Details** and use **Retry Connection** without restarting the game.
+If the message says that Cloudflare refused an address, wait a while first.
 Share the new link after the tunnel reconnects.
 
 ## Automated checks

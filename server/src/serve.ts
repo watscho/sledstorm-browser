@@ -12,7 +12,7 @@ import { createLog } from './log.ts';
 import { ensureWritableRoots, type Paths } from './paths.ts';
 import { systemFolderDialog, type ChooseFolder } from './platform/folder-dialog.ts';
 import { acquireInstanceLock } from './platform/instance-lock.ts';
-import { currentBuild } from './runtime-manifest.ts';
+import { currentBuild, currentRevision } from './runtime-manifest.ts';
 import { selfCommand } from './self.ts';
 import { appVersion } from './version.ts';
 
@@ -83,7 +83,8 @@ export async function serve(paths: Paths, { echo, launcher = false }: { echo: bo
       worker: { browser: chosenBrowser({ sea: isSea(), env: process.env, paths }) },
       gamePort: testPort('SLED_SERVER_GAME_PORT'), netplayPort: testPort('SLED_SERVER_NETPLAY_PORT') });
     control = createHostControl({ paths, service: hosting, chooseFolder: folderDialog(), checkGameFolder: launcher, log });
-    host = await startHostServer({ version: appVersion, panelRoot: join(paths.resourceRoot, 'admin'), onQuit: () => { void stop('quit request'); },
+    host = await startHostServer({ version: appVersion, revision: await currentRevision(paths.resourceRoot),
+      panelRoot: join(paths.resourceRoot, 'admin'), onQuit: () => { void stop('quit request'); },
       status: () => hosting.status(),
       invitation: () => ({ url: hosting.invitation(), localUrl: hosting.localInvitation() }),
       control, startSolo: () => hosting.startSolo() });

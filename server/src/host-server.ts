@@ -92,8 +92,10 @@ function panelFile(response: ServerResponse, data: Buffer | null | undefined, ty
   response.writeHead(200, { 'Content-Type': type, 'Content-Length': data.length, 'Content-Security-Policy': PANEL_POLICY }).end(data);
 }
 
-export async function startHostServer({ version, panelRoot, onQuit, status, invitation, control, startSolo, sessions = createPanelSessions() }: {
+export async function startHostServer({ version, revision = null, panelRoot, onQuit, status, invitation, control, startSolo, sessions = createPanelSessions() }: {
   version: string;
+  /** The commit that this build was made from. Two builds may have the same version. */
+  revision?: string | null;
   /** The folder of the panel's page, `admin` in the resources. */
   panelRoot: string;
   onQuit: () => void;
@@ -196,7 +198,7 @@ export async function startHostServer({ version, panelRoot, onQuit, status, invi
         : send(response, 403, { error: 'A panel session cannot open another one.' });
     }
     if (path === '/api/status' && request.method === 'GET')
-      return send(response, 200, { application: applicationName, version, instance, pid: process.pid, startedAt, host: status() });
+      return send(response, 200, { application: applicationName, version, instance, pid: process.pid, startedAt, revision, host: status() });
     if (path === '/api/invitation' && request.method === 'GET') {
       // The links are credentials for the room. They leave the server here only, to a command or to the panel.
       const { url, localUrl } = invitation();

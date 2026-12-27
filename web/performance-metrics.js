@@ -83,12 +83,43 @@ export function assessPerformance(metrics, state) {
   return { tone: 'good', title: 'Running smoothly', advice: 'Game speed is near its target and recent browser timing is steady.' };
 }
 
+/** The connection in one line and its details, or null when no routes were measured. */
+export function describeNetwork(network) {
+  const guest = network?.guest;
+  if (!guest) return null;
+  const main = network.host?.routes?.primary?.roundTripMs;
+  const backup = ['separate', 'fallback'].find(route => guest.routes[route]?.open);
+  const backupTrip = network.host?.routes?.[backup]?.roundTripMs;
+  const won = ['separate', 'fallback'].reduce((sum, route) => sum + (guest.routes[route]?.first ?? 0), 0);
+  const share = guest.contested ? `first for ${Math.round(won / guest.contested * 100)}% of updates` : '';
+  return {
+    value: main ? `${main.p50} ms round trip` : 'Measuring…',
+    detail: [main && `95% within ${main.p95} ms`,
+      backup ? ['backup route', [backupTrip && `${backupTrip.p50} ms`, share].filter(Boolean).join(', ')].join(' ').trim()
+        : 'No backup route is open',
+      guest.gaps && `longest gap ${guest.gaps.max} ms${guest.gaps.stalls ? `, ${guest.gaps.stalls} over 100 ms` : ''}`].filter(Boolean).join(' · '),
+  };
+}
+
+const numbers = (source, keys) => source && Object.fromEntries(keys.map(key => [key, finite(source[key]) ? source[key] : null]));
+const DURATION = ['count', 'p50', 'p95', 'max'];
+/** The host's part comes from another computer, so only known names and numbers pass. */
+const reportSide = side => side ? {
+  ...numbers(side, ['seconds', 'packets', 'contested']),
+  gaps: numbers(side.gaps, [...DURATION, 'stalls']) || null,
+  routes: Object.fromEntries(['primary', 'separate', 'fallback'].filter(route => side.routes?.[route]).map(route => {
+    const measured = side.routes[route];
+    return [route, { open: measured.open === true, ...numbers(measured, ['opened', 'first', 'later', 'skipped']),
+      behindMs: numbers(measured.behindMs, DURATION) || null, roundTripMs: numbers(measured.roundTripMs, DURATION) || null }];
+  })),
+} : null;
+
 const METRICS = ['stepsPerSecond', 'speedPercent', 'sampleSeconds', 'browserP95Ms', 'browserMaxMs', 'browserHitches', 'confirmationAgeMs'];
 const reportMetrics = metrics => Object.fromEntries(METRICS.map(key => [key, finite(metrics[key]) ? Math.round(metrics[key] * 10) / 10 : null]));
 
 // Export only measurements and known settings. Never serialize room objects,
 // URLs, invitations, file handles, emulator snapshots or arbitrary error text.
-export function performanceReport(state, metrics, history = []) {
+export function performanceReport(state, metrics, history = [], network = undefined) {
   return {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
@@ -111,6 +142,8 @@ export function performanceReport(state, metrics, history = []) {
     assessment: assessPerformance(metrics, state).title,
     measurements: reportMetrics(metrics),
     recentSamples: history.slice(-60).map(reportMetrics),
-    notes: 'Browser animation timing is not game FPS. Confirmation age and room backlog are not ping or input latency. Audio quality is not measured.',
+    // `guest` measured packets from the host. `host` measured packets from the guest and the round trips.
+    network: network ? { guest: reportSide(network.guest), host: reportSide(network.host) } : null,
+    notes: 'Browser animation timing is not game FPS. Confirmation age, room backlog and network round trips are not input latency. Audio quality is not measured.',
   };
 }

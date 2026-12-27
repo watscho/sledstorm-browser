@@ -39,6 +39,7 @@ test('a new installation is asked for its folder and its policy, and cannot be s
   assert.deepEqual(view(), {
     application: 'Sled Storm Server',
     version: '1.2.0',
+    build: 'Version 1.2.0',
     headline: 'Needs setup',
     sentence: null,
     setup: { unfinished: true, folder: null, policy: null, locked: false },
@@ -132,6 +133,7 @@ test('an online room shows its invitation, its players and the way into the game
   assert.deepEqual(online, {
     application: 'Sled Storm Server',
     version: '1.2.0',
+    build: 'Version 1.2.0',
     headline: 'Online multiplayer ready',
     connection: { headline: 'Online multiplayer ready', tone: 'ready', note: 'Copy the invite link to share it with friends.' },
     sentence: null,
@@ -167,6 +169,13 @@ test('a room without a public address says so and can still be played on this co
   // The address has failed: none is coming until a start tries it again.
   assert.deepEqual(local.invite, { url: null, note: 'Friends cannot join over the internet. Retry without leaving your local game.' });
   assert.equal(local.openGame, LOCAL);
+  // A refusal by Cloudflare is named on the card, whether the server still tries or has given up.
+  const problem = { component: 'tunnel', refused: true, message: 'Cloudflare refused to give out an address: too many requests (status 429).' };
+  for (const [tunnel, rest] of [
+    ['failed', 'Friends cannot join over the internet. Wait a while, then retry without leaving your local game.'],
+    ['retrying', 'Retrying automatically. Share the new invite link when the connection returns.'],
+  ]) assert.equal(view({ invitation: { url: null, localUrl: LOCAL }, report: room('degraded', { tunnel, problem }) }).connection.note,
+    `${problem.message} ${rest}`, tunnel);
   // While the tunnel starts or tries again, one is on its way.
   for (const tunnel of ['starting', 'retrying'])
     assert.deepEqual(view({ invitation: { url: null, localUrl: LOCAL }, report: room('online', { tunnel }) }).invite,
@@ -243,6 +252,11 @@ test('a request under way disables every button', () => {
   assert.equal(view({ busy: 'folder' }).sentence, open);
   assert.equal(view({ busy: 'folder', report: report('failed', { problem: { component: 'game-data', message: 'No disc.' } }) }).sentence, open);
   for (const busy of REQUESTS.filter(name => name !== 'folder')) assert.equal(view({ busy }).sentence, null, busy);
+});
+
+test('the version names the commit of the build when the server knows it', () => {
+  assert.equal(view({ report: { ...report('idle'), revision: 'ecd685a' } }).build, 'Version 1.2.0 (ecd685a)');
+  for (const revision of [null, '', 7]) assert.equal(view({ report: { ...report('idle'), revision } }).build, 'Version 1.2.0');
 });
 
 test('a state or a value that the page does not know is shown as it is', () => {
@@ -323,6 +337,7 @@ test('a page without a server says so and offers nothing', () => {
   assert.deepEqual(disconnected(sentence), {
     application: 'Sled Storm Server',
     version: null,
+    build: null,
     headline: 'Not connected',
     sentence,
     setup: null,

@@ -6,7 +6,8 @@
 // `--protocol http2` is the mirror and follows `mirror` when the script has
 // one. Entry fields:
 // readyAfterMs, neverReady, lostAfterMs, exitAfterMs, exitCode, badHostname,
-// litterHome (leave a directory in the home that cannot be removed).
+// refused (the status with which Cloudflare turns the request for an address
+// down), litterHome (leave a directory in the home that cannot be removed).
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
@@ -26,6 +27,13 @@ if (script.litterHome) {
   mkdirSync(`${process.env.HOME}/kept`);
   writeFileSync(`${process.env.HOME}/kept/file`, 'x');
   chmodSync(`${process.env.HOME}/kept`, 0o000);
+}
+
+if (script.refused) {
+  // The real program says so on its error output and ends.
+  process.stderr.write(`INF Requesting new quick Tunnel on trycloudflare.com...\nquick tunnel provisioning failed with status ${script.refused}\n`,
+    () => process.exit(1));
+  await new Promise(() => {});
 }
 
 const started = Date.now();

@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Sled Storm Browser 1.6.0** provides [seven desktop downloads](README.md#download-and-launch)
+**Sled Storm Browser 1.7.0** provides [seven desktop downloads](README.md#download-and-launch)
 with a shared SHA256SUMS. The three desktop launchers use one pinned emulator core.
 See the [desktop release procedure](desktop-release.md) for what the checks cover.
 
@@ -13,7 +13,16 @@ per build at a round trip of 80 ms, the median from key to steering was
 150 ms before and 73 ms after. A solo race took 72 to 75 ms. The 1.6.0 core
 passed a shorter check with two and four players. In every compared step
 the console memory of all players matched the room. A real Cloudflare link
-between two computers and physical controllers remain untested.
+between two computers and physical controllers remain untested. Version 1.7.0
+uses the same core.
+
+The takeover by the backup route was checked on 27 December 2026 on one Mac
+with macOS 27.2.1, real Quick Tunnels and Chromium 158.0.8127.0. Two headless
+guests played in a dedicated PAL room while the main tunnel was frozen for
+6 seconds or killed. Nobody started a race. Both kept their controllers and
+about 50 frames per second, with at most 53 ms without a frame.
+`server/test/live-takeover.mjs` repeats the check without game files. A dropped
+route in a race between two networks remains untested.
 
 Earlier results below describe their original builds and environments.
 

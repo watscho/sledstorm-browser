@@ -1,13 +1,15 @@
 import { GRAPHICS_LABELS } from './graphics-presets.js';
-import { PerformanceMetrics, assessPerformance, performanceReport } from './performance-metrics.js';
+import { PerformanceMetrics, assessPerformance, describeNetwork, performanceReport } from './performance-metrics.js';
 
-export function enablePerformanceDiagnostics(readState, notify) {
+export function enablePerformanceDiagnostics(readState, notify, measureRoutes = async () => undefined) {
   const $ = id => document.getElementById(id);
   const panel = $('performance-panel');
   const download = $('download-performance');
   const tracker = new PerformanceMetrics(readState().target);
   const history = [];
   let latest;
+  let network;
+  let asking = false;
   let animation;
   let lastPaint = -Infinity;
   panel.hidden = false;
@@ -70,6 +72,20 @@ export function enablePerformanceDiagnostics(readState, notify) {
     }
   }
 
+  // The host's part travels over the network, so ask only while somebody is looking.
+  async function updateNetwork() {
+    if (!panel.open || document.hidden || asking) return;
+    asking = true;
+    try { network = await measureRoutes() ?? network; }
+    catch { /* The rest of the panel does not depend on it. */ }
+    finally { asking = false; }
+    const connection = describeNetwork(network);
+    $('performance-network').hidden = !connection;
+    if (!connection) return;
+    put('performance-route', connection.value);
+    put('performance-route-detail', connection.detail);
+  }
+
   function tick(now) {
     tracker.recordAnimation(now);
     animation = requestAnimationFrame(tick);
@@ -83,7 +99,7 @@ export function enablePerformanceDiagnostics(readState, notify) {
     update(true);
     if (!latest) return;
     try {
-      const report = performanceReport(latest.state, latest.metrics, history);
+      const report = performanceReport(latest.state, latest.metrics, history, network);
       const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url;
@@ -93,13 +109,15 @@ export function enablePerformanceDiagnostics(readState, notify) {
       notify('Performance report downloaded.');
     } catch { notify('Could not download the performance report.'); }
   });
-  panel.addEventListener('toggle', () => { if (panel.open) update(true); });
+  panel.addEventListener('toggle', () => { if (panel.open) { update(true); updateNetwork(); } });
   document.addEventListener('visibilitychange', visibilityChanged);
   animation = requestAnimationFrame(tick);
   const interval = setInterval(update, 500);
+  const networkInterval = setInterval(updateNetwork, 5000);
   update(true);
   window.addEventListener('pagehide', () => {
     clearInterval(interval);
+    clearInterval(networkInterval);
     cancelAnimationFrame(animation);
     document.removeEventListener('visibilitychange', visibilityChanged);
   }, { once: true });

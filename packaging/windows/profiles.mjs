@@ -18,8 +18,8 @@ export async function exerciseProfiles(root, launch, { webPort = 8000, relayPort
   const { createRetroArchRelay } = await import(source);
   const { WebSocket, WebSocketServer } = createRequire(source)('ws');
   const modules = new Map([['/profile-client.mjs', await readFile(new URL('./profile-client.mjs', import.meta.url))]]);
-  for (const name of ['retroarch-netplay', 'controls', 'netplay-downlink', 'netplay-wire', 'room-identity',
-    'room-restore', 'save-file', 'core-state']) {
+  for (const name of ['retroarch-netplay', 'controls', 'netplay-downlink', 'netplay-routes', 'netplay-wire',
+    'room-identity', 'room-restore', 'save-file', 'core-state']) {
     const path = 'web/' + name + '.js';
     modules.set('/' + path, await readFile(join(root, path)));
   }

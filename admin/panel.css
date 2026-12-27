@@ -59,7 +59,7 @@ dd { margin: 0; }
 }
 .native-launcher header p:empty { display: none; }
 .native-launcher #headline { margin: 0 0 0 auto; color: GrayText; font-size: 0.875rem; }
-.native-launcher :is(#players-line, #sentence) { flex-basis: 100%; margin: 0; }
+.native-launcher :is(#version, #players-line, #sentence) { flex-basis: 100%; margin: 0; }
 .native-launcher #players-line { gap: 0.35rem; font-size: 0.875rem; }
 .native-launcher #players { font-size: inherit; }
 .mode-chooser {

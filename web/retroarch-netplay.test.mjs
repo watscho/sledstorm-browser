@@ -367,3 +367,126 @@ test('asking about a room names the controller this browser keeps there', async 
     }
   }
 });
+
+test('a guest on mirrored routes asks the host for its own measurements only', async () => {
+  const sockets = [];
+  class Socket extends EventTarget {
+    static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+    readyState = 1; bufferedAmount = 0;
+    constructor(url) {
+      super();
+      this.url = new URL(url);
+      sockets.push(this);
+      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+    }
+    send(data) {
+      if (typeof data === 'string' && JSON.parse(data).role === 'guest') queueMicrotask(() =>
+        this.dispatchEvent(new MessageEvent('message', { data: '{"type":"ready","slot":1}' })));
+    }
+    close() { this.readyState = 3; this.dispatchEvent(new Event('close')); }
+  }
+  const asked = [];
+  let answer = { ok: true, json: async () => ({ packets: 3 }) };
+  const globals = { location: new URL('https://game.example/'), WebSocket: Socket, sessionStorage: storage(), localStorage: storage(),
+    fetch: async url => { asked.push(String(url)); if (!answer) throw new TypeError('offline'); return answer; } };
+  const originals = Object.fromEntries(Object.keys(globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  for (const [name, value] of Object.entries(globals))
+    Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+  const join = netplayDelivery => prepareNetplay({
+    Module: { sledInstallNetplay() {}, _sled_netplay_status() {}, FS: { readFile: () => '', writeFile() {} } }, gameManager: {},
+  }, { invitation: { v: 8, room: 'a'.repeat(24), token: 'b'.repeat(64) }, identity: 'c'.repeat(64), options: {},
+    dedicated: true, netplayDelivery, onClose() {} });
+  try {
+    const plain = await join(undefined);
+    assert.equal(plain.measureRoutes, undefined);
+    const guest = await join('mirror-v2');
+    const primary = sockets.at(-1);
+    assert.equal(await guest.measureRoutes(), undefined, 'nothing before synchronization');
+    assert.deepEqual(asked, []);
+    guest.markSynchronized();
+    const measured = await guest.measureRoutes();
+    assert.deepEqual(asked, [`/netplay-stats?duplex=${primary.url.searchParams.get('duplex')}`]);
+    assert.equal(measured.guest.routes.primary.open, true);
+    assert.deepEqual(measured.host, { packets: 3 });
+    answer = { ok: false };
+    assert.equal((await guest.measureRoutes()).host, null);
+    answer = undefined;
+    assert.equal((await guest.measureRoutes()).host, null);
+    primary.close();
+  } finally {
+    for (const [name, descriptor] of Object.entries(originals)) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  }
+});
+
+test('the emulator and the page keep one connection when the main WebSocket of a guest is lost', async () => {
+  const sockets = [];
+  class Socket extends EventTarget {
+    static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+    readyState = 1; bufferedAmount = 0; sent = [];
+    constructor(url) {
+      super();
+      this.url = new URL(url);
+      sockets.push(this);
+      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+    }
+    send(data) {
+      this.sent.push(data);
+      if (typeof data === 'string' && JSON.parse(data).role === 'guest') this.say('{"type":"ready","slot":1,"owner":false}');
+    }
+    say(data) { queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data }))); }
+    close() { this.end(1005); }
+    end(code, reason = '') {
+      if (this.readyState === 3) return;
+      this.readyState = 3;
+      this.dispatchEvent(new CloseEvent('close', { code, reason }));
+    }
+  }
+  const globals = { location: new URL('https://main.trycloudflare.com/'), WebSocket: Socket, sessionStorage: storage(), localStorage: storage() };
+  const originals = Object.fromEntries(Object.keys(globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  for (const [name, value] of Object.entries(globals))
+    Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  const closed = [], rosters = [];
+  let installed;
+  try {
+    const guest = await prepareNetplay({
+      Module: { sledInstallNetplay: (...args) => { installed = args; }, _sled_netplay_status() {}, FS: { readFile: () => '', writeFile() {} } },
+      gameManager: {},
+    }, { invitation: { v: 8, room: 'a'.repeat(24), token: 'b'.repeat(64) }, identity: 'c'.repeat(64), options: {}, dedicated: true,
+      netplayDelivery: 'mirror-v2', mirrorOrigin: 'https://backup.trycloudflare.com',
+      onClose: reason => closed.push(reason), onRoster: roster => rosters.push(roster.seats) });
+    const [role, connection, , , , stream] = installed;
+    assert.deepEqual([role, connection === guest.socket, stream], ['guest', true, undefined]);
+    const toGame = [];
+    connection.onmessage = ({ data }) => toGame.push(data);
+    guest.markSynchronized();
+    const [primary, mirror] = sockets;
+    assert.equal(primary.sent.at(-1), '{"type":"synchronized"}');
+    primary.say('{"type":"roster","seats":[1]}');
+    await turn();
+
+    primary.end(1006);
+    assert.deepEqual([connection.readyState, closed], [Socket.OPEN, []]);
+    const resumed = sockets.at(-1);
+    assert.equal(resumed.url.href, `wss://backup.trycloudflare.com/netplay-resume?duplex=${primary.url.searchParams.get('duplex')}`);
+    await turn();
+    resumed.say('{"type":"resumed","next":0,"connection":1}');
+    resumed.say('{"type":"roster","seats":[2]}');
+    resumed.say('{"type":"ownership","owner":true}');
+    await turn();
+    assert.deepEqual([rosters, guest.owner, toGame], [[[1], [2]], true, []]);
+
+    // No route is left, and the page says what it always said.
+    mirror.end(1000);
+    resumed.end(1000);
+    assert.deepEqual(closed, ['Disconnected from the room. Open the invitation again to rejoin.']);
+  } finally {
+    for (const [name, descriptor] of Object.entries(originals)) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  }
+});

@@ -145,6 +145,26 @@ export async function prepareNetplay(emulator, {
       }
     }
     const { slot, seatKey: controllerKey } = ready;
+    let delivery;
+    if (mirrorKey) {
+      const mirror = new URL('/netplay-mirror', endpoint);
+      mirror.searchParams.set(mirrorParameter, mirrorKey);
+      function separateMirror(origin) {
+        if (!duplex || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin ?? '')) return undefined;
+        const url = new URL(mirror);
+        url.host = new URL(origin).host;
+        if (url.host !== mirror.host) return url;
+      }
+      const discoverMirror = duplex ? async signal => {
+        const response = await fetch('/session-info', { cache: 'no-store', signal });
+        if (response.ok) return separateMirror(response.headers.get('X-Sled-Netplay-Mirror-Origin'));
+      } : undefined;
+      delivery = mirrorNetplayDownlink(socket, mirror, {
+        duplex, separateUrl: separateMirror(mirrorOrigin), discoverMirror,
+      });
+      // From here on the page and the emulator use the connection that outlives its WebSockets.
+      socket = delivery.stream;
+    }
     const connection = { slot, socket, owner: ready.owner, publish: () => onInvite(room) };
     let finishRelease;
     if (role === 'create') {
@@ -186,7 +206,6 @@ export async function prepareNetplay(emulator, {
         }
       };
     }
-    let delivery;
     if (!worker) {
       connection.markSynchronized = () => {
         if (socket.readyState === WebSocket.OPEN) {
@@ -208,24 +227,22 @@ export async function prepareNetplay(emulator, {
         else if (message?.type === 'released-for-load') finishRelease?.(message.allowed === true);
         else return;
         event.stopImmediatePropagation();
+        event.preventDefault();
       });
     }
-    if (mirrorKey) {
-      const mirror = new URL('/netplay-mirror', endpoint);
-      mirror.searchParams.set(mirrorParameter, mirrorKey);
-      function separateMirror(origin) {
-        if (!duplex || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin ?? '')) return undefined;
-        const url = new URL(mirror);
-        url.host = new URL(origin).host;
-        if (url.host !== mirror.host) return url;
-      }
-      const discoverMirror = duplex ? async signal => {
-        const response = await fetch('/session-info', { cache: 'no-store', signal });
-        if (response.ok) return separateMirror(response.headers.get('X-Sled-Netplay-Mirror-Origin'));
-      } : undefined;
-      delivery = mirrorNetplayDownlink(socket, mirror, {
-        duplex, separateUrl: separateMirror(mirrorOrigin), discoverMirror,
-      });
+    if (mirrorKey && duplex) {
+      // The host times the routes and sees what this guest sends. It tells the holder of the key only.
+      connection.measureRoutes = async () => {
+        const guest = delivery.measure();
+        if (!guest) return undefined;
+        let host = null;
+        try {
+          const response = await fetch(`/netplay-stats?${mirrorParameter}=${mirrorKey}`,
+            { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+          if (response.ok) host = await response.json();
+        } catch { /* This guest's own part is still worth showing. */ }
+        return { guest, host };
+      };
     }
     if (controllerKey) {
       try { sessionStorage.setItem(controllerStorage, controllerKey); } catch { /* Optional. */ }
@@ -235,7 +252,7 @@ export async function prepareNetplay(emulator, {
     }
     const { Module: module, gameManager: manager } = emulator;
     if (!module.sledInstallNetplay || !module._sled_netplay_status) throw new Error('RetroArch Netplay core is missing. Rebuild the emulator.');
-    module.sledInstallNetplay(client ? 'guest' : role, socket, endpoint.href, port, room.room, delivery?.stream);
+    module.sledInstallNetplay(client ? 'guest' : role, socket, endpoint.href, port, room.room);
     socket.addEventListener('close', event => {
       const reason = event.reason || 'Disconnected from the room. Open the invitation again to rejoin.';
       // Whether a connection that closes during a load is a lost room is known when the load has ended.

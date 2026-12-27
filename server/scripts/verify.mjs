@@ -8,7 +8,7 @@
 // its failed tests, or the end of its output, keeps its whole output in
 // dist/verify, and the command exits with 1.
 import { spawn } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { pinnedNode } from './fetch-node.mjs';
@@ -81,6 +81,8 @@ async function main(argv) {
     { name: 'nothing left running', run: leftovers },
   ];
 
+  // The folder tells of this run alone.
+  await rm(join(distRoot, 'verify'), { recursive: true, force: true });
   const began = performance.now();
   let failed = 0;
   for (const check of checks) {

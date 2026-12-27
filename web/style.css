@@ -1344,6 +1344,8 @@ dialog .primary-button {
 #performance-advice { margin:0 0 18px; color:var(--muted); font-size:12px; max-width:80ch; }
 .performance-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0; }
 .performance-metrics > div { display:block; border:1px solid var(--line); border-radius:5px; padding:14px; min-width:0; }
+.performance-metrics > .performance-network { grid-column:1 / -1; }
+.performance-metrics > [hidden] { display:none; }
 .performance-metrics dt { font-size:11px; color:var(--muted); }
 .performance-metrics dd { margin:7px 0 5px; max-width:none; text-align:left; font-size:18px; font-weight:600; overflow-wrap:anywhere; }
 .performance-metrics .performance-detail { margin:0; color:var(--muted); font-size:11px; font-weight:400; }

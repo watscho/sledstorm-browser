@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PerformanceMetrics, assessPerformance, performanceReport } from './performance-metrics.js';
+import { PerformanceMetrics, assessPerformance, describeNetwork, performanceReport } from './performance-metrics.js';
 
 const live = { target: 50, connected: true, synchronized: true, hidden: false, mode: 'dedicated', behindFrames: 0 };
 
@@ -73,4 +73,32 @@ test('downloaded reports contain only settings and bounded measurements, without
   assert.equal(report.session.wasmMemoryMiB, 512);
   assert.equal(report.graphics.renderer, 'WebGL2');
   assert.doesNotMatch(JSON.stringify(report), /SECRET|Uint8Array/);
+});
+
+const route = (changes = {}) => ({ open: true, opened: 1, first: 0, later: 0, skipped: 0, behindMs: null, roundTripMs: null, ...changes });
+const trip = (p50, p95) => ({ count: 100, p50, p95, max: p95 + 10 });
+
+test('the connection is described by its main round trip, the backup route and the longest gap', () => {
+  assert.equal(describeNetwork(undefined), null);
+  const guest = { seconds: 60, packets: 1000, contested: 900, gaps: { count: 999, p50: 20, p95: 31, max: 240, stalls: 2 },
+    routes: { primary: route({ first: 558 }), separate: route({ first: 342 }) } };
+  const host = { ...guest, routes: { primary: route({ roundTripMs: trip(82, 110) }), separate: route({ roundTripMs: trip(74, 95) }) } };
+  assert.deepEqual(describeNetwork({ guest, host }), { value: '82 ms round trip',
+    detail: '95% within 110 ms · backup route 74 ms, first for 38% of updates · longest gap 240 ms, 2 over 100 ms' });
+  assert.match(describeNetwork({ guest: { ...guest, gaps: { ...guest.gaps, max: 60, stalls: 0 } }, host }).detail, /longest gap 60 ms$/);
+  assert.deepEqual(describeNetwork({ guest: { ...guest, contested: 0, gaps: null, routes: { primary: route() } }, host: null }),
+    { value: 'Measuring…', detail: 'No backup route is open' });
+});
+
+test('a report carries the numbers of known routes and nothing else from the host', () => {
+  const host = { seconds: 12.34, packets: 5, contested: 'SECRET', gaps: { count: 4, p50: 20, p95: 30, max: 40, stalls: 0, note: 'SECRET' },
+    routes: { primary: route({ roundTripMs: trip(82, 110), address: 'SECRET' }), 'SECRET-route': route() }, invitation: 'SECRET' };
+  const report = performanceReport(live, {}, [], { guest: null, host });
+  assert.equal(report.network.guest, null);
+  assert.equal(report.network.host.packets, 5);
+  assert.equal(report.network.host.contested, null);
+  assert.deepEqual(report.network.host.routes.primary.roundTripMs, trip(82, 110));
+  assert.deepEqual(Object.keys(report.network.host.routes), ['primary']);
+  assert.doesNotMatch(JSON.stringify(report), /SECRET/);
+  assert.equal(performanceReport(live, {}).network, null);
 });

@@ -3,6 +3,7 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSea, bundleIdentifier } from './build-sea.mjs';
+import { tidyDist } from './clean-dist.mjs';
 import { applicationName, distRoot, executableName, repoRoot, run, withBuildScratch } from './lib.mjs';
 import { macosMinimum } from './macos-minimum.mjs';
 import { stageMacosNotices } from './macos-notices.mjs';
@@ -48,10 +49,11 @@ export async function packageMacos({ candidate = false } = {}) {
   // Sign last: the bundle must not change after it is sealed.
   await run('codesign', ['--force', '--sign', '-', application]);
   await run('codesign', ['--verify', '--deep', '--strict', application]);
-  return { application };
+  return { application, version: sea.manifest.app.version };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { application } = await packageMacos();
+  const { application, version } = await packageMacos();
   console.log(`Assembled ${relative(repoRoot, application)} with an ad-hoc signature.`);
+  await tidyDist({ version });
 }

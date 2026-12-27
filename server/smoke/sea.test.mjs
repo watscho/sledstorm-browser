@@ -1453,6 +1453,10 @@ test('the first run, as the page asks for it: a folder from the dialog, a policy
     assert.deepEqual([views.at(-1).application, views.at(-1).invite, views.at(-1).openGame, views.at(-1).autoStart],
       ['Sled Storm Server', { url: null, note: null }, null, { checked: true, enabled: true }]);
 
+    // The page names the commit that this build was made from.
+    const { app } = JSON.parse(await readFile(join(built, 'resources', 'runtime-manifest.json'), 'utf8'));
+    assert.equal(views.at(-1).build, `Version ${app.version}${app.source.revision ? ` (${app.source.revision.slice(0, 7)}${app.source.modified ? ', modified' : ''})` : ''}`);
+
     await panel.chooseFolder();
     assert.deepEqual(parts(views.at(-1)), { headline: 'Needs setup', sentence: null, setup: { unfinished: true, folder, policy: null, locked: false },
       start: { shown: true, enabled: false }, stop: { ...off, label: 'Stop Server' }, players: '0' });

@@ -31,7 +31,8 @@ export type HostComponent = 'config' | 'emulator' | 'game-data' | 'runtime' | 'n
 export interface HostStatus {
   /** `online` means that the local game, the room and the public address all work. */
   state: HostState;
-  problem: { component: HostComponent; message: string; retryable?: boolean } | null;
+  /** `refused` means that Cloudflare gave out no address, so only time or another network helps. */
+  problem: { component: HostComponent; message: string; retryable?: boolean; refused?: boolean } | null;
   game: { pal: boolean; archiveBytes: number; tracks: number } | null;
   localUrl: string | null;
   gatewayPort: number | null;
@@ -377,7 +378,7 @@ export function createHostService({ paths, log, gamePort = GAME_PORT, netplayPor
         return set({ ...base, state: 'degraded',
           problem: live.noProgram
             ? { component: 'tunnel', retryable: false, message: 'This build has no tunnel program.' }
-            : { component: 'tunnel', message: live.primary?.failure() ?? NO_ADDRESS } });
+            : { component: 'tunnel', message: live.primary?.failure() ?? NO_ADDRESS, ...(live.primary?.refused() && { refused: true }) } });
       }
       set(base);
     };

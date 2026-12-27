@@ -4,6 +4,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildBundle } from './build.mjs';
+import { refuseWhileRunning } from './clean-dist.mjs';
 import { pinnedNode } from './fetch-node.mjs';
 import { applicationName, distRoot, executableName, readJson, repoRoot, run, serverRoot, withBuildScratch } from './lib.mjs';
 import { stageResources } from './stage-resources.mjs';
@@ -21,6 +22,7 @@ async function sourceRevision() {
 }
 
 export async function buildSea({ candidate = false } = {}) {
+  await refuseWhileRunning();
   return withBuildScratch(directory => assembleSea(directory, candidate));
 }
 

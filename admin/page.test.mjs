@@ -444,6 +444,21 @@ test('before its script runs, the document says that it is connecting and offers
   for (const id of document.controls()) if (document.at(id).tagName === 'button') assert.equal(document.at(id).attributes.type, 'button', id);
 });
 
+test('the version of the running build is shown in every mode, and leaves with the server', async t => {
+  for (const native of [true, false]) {
+    const page = await opened(t, { kept: SESSION, native, table: { ...hosting(), 'GET /api/status': ok({ ...report('idle'), revision: 'ecd685a' }) } });
+    const version = () => (page.document.shown('version') ? page.document.at('version').textContent : null);
+    assert.equal(version(), 'Version 1.2.0 (ecd685a)');
+    if (native) for (const mode of ['multiplayer', 'solo']) {
+      await page.choose(mode);
+      assert.equal(version(), 'Version 1.2.0 (ecd685a)', mode);
+    }
+    page.answers['GET /api/status'] = { status: 401, body: null };
+    await page.later();
+    assert.equal(version(), null);
+  }
+});
+
 test('the second disc policy says what it means for the players, not that it cannot host', () => {
   const note = documentOf(html).at('local-only-note').textContent;
   assert.doesNotMatch(note, /cannot host|not available|yet/i);

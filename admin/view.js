@@ -39,12 +39,15 @@ export function connectionStatus(host, url) {
   if (host.tunnel === 'off' || host.problem?.retryable === false)
     return { tone: 'local', headline: 'Local play only',
       note: 'Cloudflare Tunnel is unavailable in this build. Friends cannot join over the internet.' };
+  // Cloudflare turned the request for an address down: the card says so, since only waiting helps.
+  const refusal = host.problem?.refused === true ? sentence(host.problem.message) : null;
   if (host.tunnel === 'failed')
     return { tone: 'failed', headline: 'Cloudflare connection failed', retry: true,
-      note: 'Friends cannot join over the internet. Retry without leaving your local game.' };
+      note: refusal ? `${refusal} Friends cannot join over the internet. Wait a while, then retry without leaving your local game.`
+        : 'Friends cannot join over the internet. Retry without leaving your local game.' };
   if (host.tunnel === 'retrying')
     return { tone: 'pending', headline: 'Reconnecting to Cloudflare…',
-      note: 'Retrying automatically. Share the new invite link when the connection returns.' };
+      note: `${refusal ? `${refusal} ` : ''}Retrying automatically. Share the new invite link when the connection returns.` };
   if (host.tunnel === 'starting')
     return { tone: 'pending', headline: 'Connecting to Cloudflare…', note: 'Creating an invite link for your friends.' };
   if (host.tunnel === 'online' && host.state === 'online' && !host.problem)
@@ -115,6 +118,7 @@ export function panelView({ report, config, invitation, busy, confirming, notice
   return {
     application: text(report?.application),
     version,
+    build: `Version ${version}${sentence(report?.revision) ? ` (${report.revision})` : ''}`,
     headline: connection?.headline ?? (state === 'idle' && unfinished ? STATES.get('needs_setup') : STATES.get(state) ?? text(state)),
     ...(connection && { connection }),
     sentence: sentence(notice) ?? (busy === 'folder' ? DIALOG_OPEN : null) ?? (tunnelProblem ? null : sentence(host.problem?.message)) ?? sentence(config?.problem),
@@ -139,6 +143,6 @@ export function panelView({ report, config, invitation, busy, confirming, notice
 
 /** The view of a page without a server: its sentence, and no control at all. */
 export function disconnected(why) {
-  return { application: APPLICATION, version: null, headline: 'Not connected', sentence: why, setup: null, options: null, game: null, hosting: false, start: null,
+  return { application: APPLICATION, version: null, build: null, headline: 'Not connected', sentence: why, setup: null, options: null, game: null, hosting: false, start: null,
     stop: null, newGame: null, quit: null, players: null, invite: null, openGame: null, autoStart: null, diagnostics: null, details: [] };
 }

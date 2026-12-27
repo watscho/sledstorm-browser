@@ -46,6 +46,7 @@ function render(view, mode, manualInvite) {
   const solo = mode === 'solo';
   const multiplayer = mode === 'multiplayer';
   set(element('application'), 'textContent', view.application);
+  write(element('version'), view.build);
   const connection = solo ? null : view.connection;
   set(element('headline'), 'className', connection?.tone ?? '');
   set(element('headline'), 'textContent', view.headline);

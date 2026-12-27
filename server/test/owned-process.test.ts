@@ -53,6 +53,14 @@ test('a child that exits early reports its exit and its error output', async () 
     /^Error: broken: exited before it was ready \(code 7\)\nmissing configuration$/);
 });
 
+test('the last error output of a child is complete after its exit', async () => {
+  const child = await startOwnedProcess({ name: 'talker', command: process.execPath,
+    args: ['-e', "process.stderr.write('x'.repeat(100_000) + ' the reason', () => process.exit(1))"], startupMs: 5000 });
+  assert.equal((await child.exited).code, 1);
+  const errors = await child.errors;
+  assert.ok(errors.endsWith(' the reason') && errors.length <= 2000);
+});
+
 test('a command that cannot be started is reported', async () => {
   await assert.rejects(startOwnedProcess({ name: 'absent', command: '/nonexistent/sled-storm-command', args: [],
     ready: () => true, startupMs: 1000 }), /^Error: absent: could not start/);

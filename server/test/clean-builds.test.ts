@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
 import * as release from '../scripts/macos-release.mjs';
 import * as build from '../scripts/lib.mjs';
+import { cleanDist, runningFrom } from '../scripts/clean-dist.mjs';
 import { scratch } from './fixtures.ts';
 
 const name = (version: string, suffix = 'macos-arm64.dmg') => `Sled-Storm-Server-${version}-${suffix}`;
@@ -23,63 +24,65 @@ async function setup(t: TestContext) {
   return { root, directory, bin, put, trash };
 }
 
-test('a checked DMG retires only older disk images, preserving other formats and special files', async t => {
+const application = 'Sled Storm Server.app';
+const sumsOf = (files: string[]) => files.map(file => `${'a'.repeat(64)}  ${file}\n`).join('');
+
+test('a build leaves only its own files in dist and moves the rest to the Trash', async t => {
   const { root, directory, bin, put, trash } = await setup(t);
-  const current = name('1.10.0');
-  const keep = [current, name('1.10.1'), name('2.0.0'), name('1.9.0', 'macos-arm64.zip'),
-    name('1.8.0', 'macos-arm64-signed.zip'), name('1.7.0', 'macos-arm64-notarized.zip'),
-    name('1.6.0', 'performance-macos-arm64.dmg'), 'notes.zip', 'game.bin', 'manual.sledsave'];
-  for (const file of [...keep, name('1.9.0'), name('0.12.3')]) await put(file);
-  const external = join(root, 'external');
-  await writeFile(external, 'leave alone');
-  await symlink(external, join(directory, name('1.8.0')));
-  await mkdir(join(directory, name('1.7.0')));
-  await release.retireOlderArchives(directory, [current], trash);
-  assert.deepEqual((await readdir(bin)).sort(), [name('0.12.3'), name('1.9.0')]);
-  assert.deepEqual((await readdir(directory)).sort(), [...keep, name('1.8.0'), name('1.7.0')].sort());
-  assert.equal(await readFile(external, 'utf8'), 'leave alone');
+  const dist = join(root, 'dist');
+  const old = [...formats.map(suffix => name('1.5.0', suffix)), name('1.5.0', 'macos-arm64-signed.zip'), name('1.6.0', 'macos-arm64-preview.dmg'),
+    'Performance.dmg', 'SHA256SUMS.txt', 'release-a1B2c3'];
+  const kept = [name('1.6.0', 'macos-arm64-preview.zip'), name('1.6.0'), name('1.6.0', 'macos-arm64-notarized.zip'), name('1.10.0'), 'rollback-a1B2c3', '.DS_Store'];
+  for (const file of [...old, ...kept]) await put(file);
+  await put('SHA256SUMS.txt', sumsOf([name('1.5.0')]));
+  await mkdir(join(directory, application));
+  for (const folder of ['sea', 'verify', 'online', 'macos-2026-12-27']) await mkdir(join(dist, folder));
+  await writeFile(join(dist, 'README.md'), 'Version 1.5.0');
+  // A link goes, and what it leads to stays.
+  await writeFile(join(root, 'external'), 'leave alone');
+  await symlink(join(root, 'external'), join(dist, 'link'));
+
+  const build = { version: '1.6.0', made: [name('1.6.0', 'macos-arm64-preview.zip')] };
+  const removed = await cleanDist(dist, build, trash);
+  assert.deepEqual((await readdir(bin)).sort(), [...old, 'online', 'macos-2026-12-27', 'README.md', 'link'].sort());
+  assert.equal(removed.length, old.length + 4);
+  assert.deepEqual((await readdir(dist)).sort(), ['macos', 'sea', 'verify']);
+  assert.deepEqual((await readdir(directory)).sort(), [...kept, application].sort());
+  assert.equal(await readFile(join(root, 'external'), 'utf8'), 'leave alone');
+  assert.deepEqual(await cleanDist(dist, build, async () => assert.fail('nothing is left to move')), []);
 });
 
-test('a release retires old DMG, app and SEA archives but leaves the preview signing input', async t => {
-  const { directory, bin, put, trash } = await setup(t);
-  const current = formats.map(suffix => name('2.1.0', suffix));
-  const old = formats.map(suffix => name('1.9.9', suffix));
-  const preview = name('1.9.9', 'macos-arm64-preview.zip');
-  for (const file of [...current, ...old, preview]) await put(file);
-  await put('SHA256SUMS.txt', current.map(file => `${'a'.repeat(64)}  ${file}\n`).join(''));
-  await release.retireOlderArchives(directory, current, trash);
-  await release.retireOlderArchives(directory, current, trash);
-  assert.deepEqual((await readdir(bin)).sort(), old.sort());
-  assert.deepEqual((await readdir(directory)).sort(), [...current, preview, 'SHA256SUMS.txt'].sort());
-});
-
-test('partial builds retain archives referenced by a full release and preview ZIPs rotate separately', async t => {
-  const { directory, bin, put, trash } = await setup(t);
-  const protectedImage = name('1.2.0');
-  const preview = 'macos-arm64-preview.zip';
-  const current = name('1.3.0', preview);
-  const old = name('1.2.0', preview);
-  for (const file of [name('1.3.0'), protectedImage, old, current]) await put(file);
-  await put('SHA256SUMS.txt', `${'a'.repeat(64)}  ${protectedImage}\n`);
-  await release.retireOlderArchives(directory, [name('1.3.0')], trash);
-  await release.retireOlderArchives(directory, [current], trash);
-  assert.deepEqual(await readdir(bin), [old]);
-  assert.equal(await readFile(join(directory, protectedImage), 'utf8'), protectedImage);
-});
-
-test('a missing or linked replacement or linked output directory cannot trigger cleanup', async t => {
+test('the checksums of a release stay with its archives, and a preview of an earlier build goes', async t => {
   const { root, directory, bin, put, trash } = await setup(t);
-  const old = name('1.2.0');
-  const next = name('1.3.0');
+  const release = formats.map(suffix => name('1.6.0', suffix));
+  const preview = name('1.6.0', 'macos-arm64-preview.zip');
+  for (const file of [...release, preview]) await put(file);
+  await put('SHA256SUMS.txt', sumsOf(release));
+  await mkdir(join(directory, application));
+  await cleanDist(join(root, 'dist'), { version: '1.6.0' }, trash);
+  assert.deepEqual(await readdir(bin), [preview]);
+  assert.deepEqual((await readdir(directory)).sort(), [...release, 'SHA256SUMS.txt', application].sort());
+});
+
+test('without a finished build, in a linked folder or without a Trash nothing is lost', async t => {
+  const { root, directory, bin, put, trash } = await setup(t);
+  const dist = join(root, 'dist');
+  const old = name('1.5.0');
   await put(old);
-  await put(next);
-  await assert.rejects(release.retireOlderArchives(directory, [next, name('1.3.0', 'macos-arm64.zip')], trash));
-  await symlink(join(directory, next), join(directory, name('1.4.0')));
-  await assert.rejects(release.retireOlderArchives(directory, [name('1.4.0')], trash));
-  await symlink(directory, join(root, 'linked'));
-  await assert.rejects(release.retireOlderArchives(join(root, 'linked'), [next], trash));
+  await assert.rejects(cleanDist(dist, { version: '1.6.0' }, trash), /application/);
+  await mkdir(join(directory, application));
+  await assert.rejects(cleanDist(dist, { version: '1.6.0', made: [name('1.6.0')] }, trash), /Missing/);
+  await symlink(dist, join(root, 'linked'));
+  await assert.rejects(cleanDist(join(root, 'linked'), { version: '1.6.0' }, trash), /linked/);
+  await assert.rejects(cleanDist(dist, { version: '1.6.0' }, async () => { throw new Error('Trash unavailable'); }), /Trash unavailable/);
   assert.deepEqual(await readdir(bin), []);
   assert.equal(await readFile(join(directory, old), 'utf8'), old);
+});
+
+test('a build is refused while a program runs from dist', () => {
+  const dist = '/Users/owner/sled storm/dist';
+  const server = `${dist}/macos/${application}/Contents/Helpers/SledStormServer serve --launcher`;
+  assert.deepEqual(runningFrom(dist, ['/bin/zsh', server, `grep ${dist}/macos`, `${dist}-old/sea/SledStormServer serve`]), [server]);
 });
 
 test('a standalone rebuild cannot invalidate the published DMG checksum', async t => {
@@ -89,32 +92,6 @@ test('a standalone rebuild cannot invalidate the published DMG checksum', async 
   await put('SHA256SUMS.txt', `${'a'.repeat(64)}  ${image}\n`);
   assert.equal(await release.dmgName(directory, '1.2.0'), name('1.2.0', 'macos-arm64-preview.dmg'));
   assert.equal(await release.dmgName(directory, '1.3.0'), name('1.3.0'));
-});
-
-test('a later ordinary image also retires a standalone preview, without removing the pinned release', async t => {
-  const { directory, bin, put, trash } = await setup(t);
-  const published = name('1.2.0');
-  const preview = name('1.2.0', 'macos-arm64-preview.dmg');
-  const current = name('1.3.0');
-  for (const file of [published, preview, current]) await put(file);
-  await put('SHA256SUMS.txt', `${'a'.repeat(64)}  ${published}\n`);
-  await release.retireOlderArchives(directory, [current], trash);
-  assert.deepEqual(await readdir(bin), [preview]);
-});
-
-test('invalid checksums and a failed Trash operation leave older archives recoverable', async t => {
-  const { directory, put, trash } = await setup(t);
-  const old = name('1.2.0');
-  const current = name('1.3.0');
-  await put(old);
-  await put(current);
-  await put('SHA256SUMS.txt', 'incomplete');
-  await assert.rejects(release.retireOlderArchives(directory, [current], trash), /checksum/);
-  await put('SHA256SUMS.txt', `${'a'.repeat(64)}  ${current}\n`);
-  await assert.rejects(release.retireOlderArchives(directory, [current], async () => {
-    throw new Error('Trash unavailable');
-  }), /Trash unavailable/);
-  assert.equal(await readFile(join(directory, old), 'utf8'), old);
 });
 
 test('a build discards only its own scratch directory on both success and failure', async t => {

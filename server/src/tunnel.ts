@@ -51,12 +51,17 @@ export interface TunnelOptions {
 export interface Tunnel {
   state(): TunnelState;
   failure(): string | null;
+  /** Whether Cloudflare itself turned down the last request for an address. `failure` then names its status. */
+  refused(): boolean;
   /** `https://<hostname>` while online, else null. */
   origin(): string | null;
   /** Starts supervising. Does nothing while a start is already under way or online. */
   start(): void;
   stop(): Promise<void>;
 }
+
+/** What cloudflared says last when Cloudflare gives it no address. 429 means too many requests. */
+const REFUSAL = /quick tunnel provisioning failed with status (\d{3})/;
 
 /** How long a tunnel program may take to end before it is killed. */
 export const TUNNEL_GRACE_MS = 5000;
@@ -109,12 +114,16 @@ export function createTunnel(options: TunnelOptions): Tunnel {
   let state: TunnelState = 'off';
   let origin: string | null = null;
   let failure: string | null = null;
+  let refused = false;
+  let reported: string | null = null;
   let run: { abort: AbortController; done: Promise<void> } | null = null;
 
   const set = (next: TunnelState, address: string | null = null) => {
-    if (state === next && origin === address) return;
+    // A tunnel that is tried again may fail for another reason than before.
+    if (state === next && origin === address && reported === failure) return;
     state = next;
     origin = address;
+    reported = failure;
     options.onChange?.();
   };
 
@@ -160,6 +169,7 @@ export function createTunnel(options: TunnelOptions): Tunnel {
       signal.throwIfAborted();
 
       failure = null;
+      refused = false;
       stage = 'Cloudflare lost the tunnel connection.';
       onlineSince = Date.now();
       log(`The ${name} tunnel is online.`);
@@ -172,12 +182,23 @@ export function createTunnel(options: TunnelOptions): Tunnel {
     } catch {
       // Record only the stage below.
     } finally {
-      if (!outer.aborted) failure = signal.aborted ? 'cloudflared exited unexpectedly.' : stage;
+      const ended = signal.aborted;
+      if (!outer.aborted) {
+        failure = ended ? 'cloudflared exited unexpectedly.' : stage;
+        refused = false;
+      }
       outer.removeEventListener('abort', forward);
       attempt.abort();
       // The address stops being handed out before the program is even gone.
       if (state === 'online' && !outer.aborted) set('retrying');
       await child?.stop(timing.graceMs);
+      if (child && ended && onlineSince === undefined && !outer.aborted) {
+        const status = REFUSAL.exec(await child.errors)?.[1];
+        if (status) {
+          failure = `Cloudflare refused to give out an address${status === '429' ? ': too many requests' : ''} (status ${status}).`;
+          refused = true;
+        }
+      }
       // A home that cannot be removed is left behind; it must not take the tunnel or the server down.
       if (home) await rm(home, { recursive: true, force: true }).catch(() => log(`The ${name} tunnel left a temporary folder behind.`));
     }
@@ -211,6 +232,7 @@ export function createTunnel(options: TunnelOptions): Tunnel {
   return {
     state: () => state,
     failure: () => failure,
+    refused: () => refused,
     origin: () => origin,
     start() {
       // A tunnel that has failed is supervised by nobody, even while the run that gave it up is still returning.

@@ -5,6 +5,7 @@ import { access, link, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realp
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { tidyDist } from './clean-dist.mjs';
 import { applicationName, distRoot, executableName, readJson, repoRoot, run, serverRoot, sha256File } from './lib.mjs';
 import { macosMinimum } from './macos-minimum.mjs';
 import { packagedCodeHashes, signingIdentity, signMacosApp, verifyMacosSigning } from './macos-signing.mjs';
@@ -14,11 +15,6 @@ import { checkDesktopResources, checkNativePatches, desktopMode, HARDWARE_RENDER
 const exec = promisify(execFile);
 const appName = `${applicationName}.app`;
 const digest = /^[0-9a-f]{64}$/;
-
-// Only unsigned archive names emitted by this builder. Signing inputs rotate
-// separately from full releases, and a DMG-only build must respect SHA256SUMS.
-const archivePattern = /^Sled-Storm-Server-(\d+\.\d+\.\d+)-(macos-arm64(?:-preview)?\.(?:dmg|zip)|sea-macos-arm64\.zip)$/;
-const archiveFormat = suffix => suffix.endsWith('.dmg') ? 'dmg' : suffix;
 
 async function fileInfo(file) {
   return lstat(file).catch(error => {
@@ -40,36 +36,10 @@ async function releaseFiles(directory) {
   return names;
 }
 
-async function moveToTrash(paths) {
-  await run('/usr/bin/trash', ['-s', ...paths]);
-}
-
 export async function dmgName(directory, version) {
   const base = `Sled-Storm-Server-${version}-macos-arm64`;
   const published = await releaseFiles(directory);
   return published.has(`${base}.dmg`) ? `${base}-preview.dmg` : `${base}.dmg`;
-}
-
-export async function retireOlderArchives(directory, replacements, trash = moveToTrash) {
-  if (await realpath(directory) !== directory) throw new Error('Refusing to clean a linked output directory.');
-  const files = new Set((await readdir(directory, { withFileTypes: true }))
-    .filter(entry => entry.isFile()).map(entry => entry.name));
-  const versions = new Map();
-  for (const file of replacements) {
-    const match = archivePattern.exec(file);
-    if (!match || !files.has(file)) throw new Error(`Missing or invalid package: ${file}`);
-    versions.set(archiveFormat(match[2]), match[1]);
-  }
-  const keep = await releaseFiles(directory);
-  const old = [];
-  for (const file of files) {
-    const match = archivePattern.exec(file);
-    if (!match || keep.has(file) || files.has(`${file}.sha256`)) continue;
-    const current = versions.get(archiveFormat(match[2]));
-    if (current && match[1].localeCompare(current, 'en', { numeric: true }) < 0) old.push(join(directory, file));
-  }
-  if (old.length) await trash(old);
-  return old;
 }
 
 // checkResources has already verified the installed emulator and extracted
@@ -459,15 +429,13 @@ async function buildRelease(mode) {
       // Wait for every round-trip check before replacing any release file.
       await publishArchives(directory, staging, mode === 'all' ? [...names, 'SHA256SUMS.txt'] : names);
       try {
-        const retired = await retireOlderArchives(directory, names);
-        if (retired.length) console.log(`Moved to Trash: ${retired.map(path => basename(path)).join(', ')}`);
         const emulator = await readJson(join(repoRoot, 'emulator.lock.json'));
         const notices = await readJson(join(repoRoot, 'packaging', 'macos', 'notices.lock.json'));
         await discardInstallArchives(repoRoot, emulator, notices.chromiumCredits);
       } catch (error) {
         console.warn(`Build verified. Could not finish archive cleanup: ${error.message}`);
       }
-      return;
+      return { version, made: names };
     }
     const input = stapled ? 'signed' : 'preview';
     const app = await extractApp(`${base}-${input}.zip`, join(staging, input));
@@ -495,5 +463,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const mode = new Map([[undefined, 'preview'], ['--all', 'all'], ['--dmg', 'dmg'], ['--rehearse', 'rehearsal'],
     ['--sign', 'signed'], ['--notarize', 'notarized']]).get(flag);
   if (!mode || extra.length) throw new Error('Usage: node scripts/macos-release.mjs [--all | --dmg | --rehearse | --sign | --notarize]');
-  await buildRelease(mode);
+  const built = await buildRelease(mode);
+  if (built) await tidyDist(built);
 }

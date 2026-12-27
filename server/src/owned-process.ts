@@ -13,6 +13,8 @@ export interface OwnedProcess {
   name: string;
   pid: number;
   exited: Promise<ProcessExit>;
+  /** The last of the child's error output, once it has ended and all of it has arrived. It may hold private links. */
+  errors: Promise<string>;
   /** Asks the child to stop, then kills it after `graceMs`. Safe to call again. */
   stop(graceMs?: number): Promise<ProcessExit & { forced: boolean }>;
 }
@@ -60,6 +62,7 @@ export function startOwnedProcess(options: OwnedProcessOptions): Promise<OwnedPr
         done(exit);
       });
     });
+    const closed = new Promise<string>(done => child.once('close', () => done(errors)));
     let stopping: Promise<ProcessExit & { forced: boolean }> | undefined;
     const stop = (graceMs = 5000) => stopping ??= (async () => {
       let forced = false;
@@ -93,7 +96,7 @@ export function startOwnedProcess(options: OwnedProcessOptions): Promise<OwnedPr
       if (started) return;
       started = true;
       clearTimeout(deadline);
-      resolve({ name, pid: child.pid ?? -1, exited, stop });
+      resolve({ name, pid: child.pid ?? -1, exited, errors: closed, stop });
     };
     if (!ready) child.once('spawn', handOver);
     createInterface({ input: child.stdout }).on('line', line => {

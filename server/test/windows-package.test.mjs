@@ -84,3 +84,13 @@ test('both desktop targets reject a changed tunnel executable before writing it'
     }), /Unapproved SHA-256/);
   }
 });
+
+test('the packaged four-profile check serves every module that its netplay client imports', async () => {
+  const source = await readFile(join(repoRoot, 'packaging/windows/profiles.mjs'), 'utf8');
+  const list = /for \(const name of \[([^\]]+)\]\) \{\s*const path = 'web\/'/.exec(source)[1];
+  const served = new Set([...list.matchAll(/'([^']+)'/g)].map(([, name]) => name + '.js'));
+  for (const name of served) {
+    const text = await readFile(join(repoRoot, 'web', name), 'utf8');
+    for (const [, module] of text.matchAll(/^(?:import|export)\b[^'"\n]*from '\.\/([^']+)'/gm)) assert.ok(served.has(module), `${name} imports ${module}`);
+  }
+});

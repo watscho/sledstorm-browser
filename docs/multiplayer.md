@@ -79,7 +79,25 @@ Everyone in a room runs the host's version, so guests have nothing to
 update. If the race stutters on your computer, choose the **Performance**
 preset and close other busy programs.
 
+## Check your connection
+
+Guests who joined through the invitation link can open **Performance**
+below the game. **Connection** shows the round trip to the host, how often
+the backup route was first and the longest gap between updates. Numbers
+count from the moment you joined and refresh every five seconds while the
+panel is open. In a race your own steering does not wait for the round trip.
+
+To compare connections, play for a few minutes and click **Download
+report**. Its `network` part has two sides. `guest` counts what arrived from
+the host. `host` counts what arrived from you and holds the round trips.
+The report contains no link, address or key.
+
 ## Reconnect or stop
+
+A guest who joined through the invitation link has two routes to the host.
+When the main one drops, the game goes on over the other one and connects
+again by itself. When neither works for about six seconds, the game ends
+and asks for the invitation.
 
 Reopen the same invitation in the same browser at the same address and
 rejoin. A dedicated room can reserve a controller during a race for the
