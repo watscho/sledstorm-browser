@@ -105,7 +105,7 @@ class DesktopRelease(unittest.TestCase):
         names = sum(groups.values(), [])
         prefix = "https://github.com/watscho/sledstorm-browser/releases/download/v" + version + "/"
         for path, required in [("packaging/release/notes.md", names), ("docs/README.md", names),
-                               ("README.md", groups["windows"] + groups["linux"]),
+                               ("README.md", groups["windows"] + groups["macos"][:1] + groups["linux"]),
                                ("docs/sled-storm-server.md", groups["macos"]),
                                ("docs/windows.md", groups["windows"]), ("docs/linux.md", groups["linux"])]:
             guide = (root / path).read_text(encoding="utf-8").replace("@VERSION@", version)
