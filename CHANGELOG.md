@@ -3,6 +3,12 @@
 All notable changes to this browser wrapper are recorded here. Versions use
 semantic versioning for the browser wrapper.
 
+## Unreleased
+
+- Pack the Mac ZIPs without the `._` attribute files that newer macOS versions
+  add. Unpacked with `unzip`, they broke the signature of the app. The build
+  now refuses a ZIP that holds such files.
+
 ## 1.8.1 - 2026-12-27
 
 - Name the disc version a player needs above the choice of game files or a

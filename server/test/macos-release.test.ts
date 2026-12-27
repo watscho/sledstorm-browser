@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { checkFiles } from '../scripts/macos-release.mjs';
+import { run } from '../scripts/lib.mjs';
+import { checkFiles, checkZipNames, packZip } from '../scripts/macos-release.mjs';
 import { checkNativePatches } from '../scripts/stage-resources.mjs';
 
 test('release staging accepts current native sources and rejects stale or incomplete builds', async () => {
@@ -53,6 +54,32 @@ test('RELEASE-01 rejects disc, save, credential and unexpected folder entries', 
     }
     await mkdir(join(root, 'cache'));
     await assert.rejects(checkFiles(root, expected), /RELEASE-01.*inventory/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('RELEASE-01 packs a ZIP without macOS attribute files and refuses one that has them', { skip: process.platform !== 'darwin' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sled-release-zip-'));
+  try {
+    const app = join(root, 'Sled Test.app');
+    await mkdir(join(app, 'Contents'), { recursive: true });
+    await writeFile(join(app, 'Contents', 'server'), 'test');
+    // Newer macOS versions mark each new file by themselves. The mark set here makes the test the same on all of them.
+    for (const path of [app, join(app, 'Contents', 'server')]) await run('/usr/bin/xattr', ['-w', 'sled.test', 'mark', path]);
+
+    const marked = join(root, 'marked.zip');
+    await run('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, marked]);
+    await assert.rejects(checkZipNames(marked), /RELEASE-01: the ZIP holds macOS attribute files/);
+
+    const kept = join(root, 'kept.zip');
+    await packZip(app, kept, { keepParent: true });
+    assert.deepEqual((await run('/usr/bin/unzip', ['-Z1', kept])).split('\n').sort(),
+      ['Sled Test.app/', 'Sled Test.app/Contents/', 'Sled Test.app/Contents/server']);
+
+    const contents = join(root, 'contents.zip');
+    await packZip(app, contents);
+    assert.deepEqual((await run('/usr/bin/unzip', ['-Z1', contents])).split('\n').filter(name => !name.endsWith('/')), ['Contents/server']);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

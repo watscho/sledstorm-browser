@@ -239,6 +239,18 @@ async function checkResources(app, { signing, stapled = false } = {}) {
   return { manifest, noticeCount: requiredNotices.length, signed, browserPin: browser };
 }
 
+/** Refuses a ZIP with `._` files. `ditto -x` hides them, but `unzip` writes them into the app and breaks its signature. */
+export async function checkZipNames(zip) {
+  const names = (await run('/usr/bin/unzip', ['-Z1', zip])).split('\n');
+  if (names.some(name => /(^|\/)\._/.test(name))) throw new Error('RELEASE-01: the ZIP holds macOS attribute files.');
+}
+
+/** Packs `source` without its extended attributes. Newer macOS versions add com.apple.provenance to every new file. */
+export async function packZip(source, zip, { keepParent = false } = {}) {
+  await run('/usr/bin/ditto', ['-c', '-k', '--norsrc', ...(keepParent ? ['--keepParent'] : []), source, zip]);
+  await checkZipNames(zip);
+}
+
 async function extractApp(zip, root) {
   await mkdir(root);
   await run('/usr/bin/ditto', ['-x', '-k', zip, root]);
@@ -251,7 +263,7 @@ async function extractApp(zip, root) {
 async function checkedZip(app, staging, destination, options = {}) {
   const original = await inventory(app);
   const zip = join(staging, 'candidate.zip');
-  await run('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip]);
+  await packZip(app, zip, { keepParent: true });
   const restored = await extractApp(zip, join(staging, 'extracted'));
   const { manifest, noticeCount, signed } = await checkResources(restored, options);
   const unpacked = await inventory(restored);
@@ -305,7 +317,7 @@ async function checkedSeaZip(app, staging, destination) {
   await run('/usr/bin/ditto', [join(app, 'Contents', 'Resources'), join(source, 'resources')]);
   await rm(join(source, 'resources', applicationIcon));
   const original = await inventory(source);
-  await run('/usr/bin/ditto', ['-c', '-k', source, zip]);
+  await packZip(source, zip);
   await run('/usr/bin/ditto', ['-x', '-k', zip, restored]);
   requireNames(await readdir(restored), [executableName, 'resources'], 'standalone ZIP root');
   requireNames((await inventory(restored)).listing, original.listing, 'standalone ZIP round-trip inventory');
@@ -323,7 +335,7 @@ async function checkedSeaZip(app, staging, destination) {
 
 async function notarizeApp(app, staging, profile) {
   const zip = join(staging, 'notary-submission.zip');
-  await run('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip]);
+  await packZip(app, zip, { keepParent: true });
   const credentials = ['--keychain-profile', profile];
   let report;
   try {
