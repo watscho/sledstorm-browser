@@ -11,11 +11,11 @@ solo or with up to four players, on one computer or over the internet.
 
 | Your computer | Download | How to open |
 | --- | --- | --- |
-| **Windows** 10 or 11 | **[Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SledStorm-1.8.0-win-x64-setup.exe)** | Run it, then open **Start → Sled Storm**. |
-| | [Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SledStorm-1.8.0-win-x64-portable.zip) | Extract all files, then run `SledStorm.exe`. |
-| **macOS** 15 or later, Apple Silicon | **[DMG](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/Sled-Storm-Server-1.8.0-macos-arm64.dmg)** | Drag **Sled Storm Server** into **Applications** and open it. |
-| **Linux** x86-64 | **[AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SledStorm-1.8.0-x86_64.AppImage)** | [Make it executable and run it](docs/linux.md#appimage). |
-| | [DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/sled-storm_1.8.0_amd64.deb) | [Install it](docs/linux.md#debian-package), then open **Sled Storm** from the application menu. |
+| **Windows** 10 or 11 | **[Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.1/SledStorm-1.8.1-win-x64-setup.exe)** | Run it, then open **Start → Sled Storm**. |
+| | [Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.1/SledStorm-1.8.1-win-x64-portable.zip) | Extract all files, then run `SledStorm.exe`. |
+| **macOS** 15 or later, Apple Silicon | **[DMG](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.1/Sled-Storm-Server-1.8.1-macos-arm64.dmg)** | Drag **Sled Storm Server** into **Applications** and open it. |
+| **Linux** x86-64 | **[AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.1/SledStorm-1.8.1-x86_64.AppImage)** | [Make it executable and run it](docs/linux.md#appimage). |
+| | [DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.1/sled-storm_1.8.1_amd64.deb) | [Install it](docs/linux.md#debian-package), then open **Sled Storm** from the application menu. |
 
 Windows needs Microsoft Edge and .NET Framework 4.8. Linux needs Chrome or
 Chromium, Python 3 and GTK 3. The Mac app brings everything with it.
@@ -23,7 +23,7 @@ Chromium, Python 3 and GTK 3. The Mac app brings everything with it.
 Your system may warn you on first launch, because Windows and Linux files are
 unsigned and the Mac app is not notarized by Apple. To check a file before
 opening it, compare it with
-[SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SHA256SUMS):
+[SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.1/SHA256SUMS):
 [Windows](docs/windows.md#check-a-download) ·
 [macOS](docs/sled-storm-server.md#downloads) ·
 [Linux](docs/linux.md#verify-your-download).

@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Sled Storm Browser 1.8.0** provides [seven desktop downloads](README.md#download-and-launch)
+**Sled Storm Browser 1.8.1** provides [seven desktop downloads](README.md#download-and-launch)
 with a shared SHA256SUMS. The three desktop launchers use one pinned emulator core.
 See the [desktop release procedure](desktop-release.md) for what the checks cover.
 

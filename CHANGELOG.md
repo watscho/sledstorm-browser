@@ -3,7 +3,7 @@
 All notable changes to this browser wrapper are recorded here. Versions use
 semantic versioning for the browser wrapper.
 
-## Unreleased
+## 1.8.1 - 2026-12-27
 
 - Name the disc version a player needs above the choice of game files or a
   ZIP: the PAL release SLES-02194 with one CUE and eleven BIN tracks.
