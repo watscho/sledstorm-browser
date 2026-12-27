@@ -14,6 +14,21 @@ test('each source is read once, and the memory notice of a ZIP is announced', ()
   assert.match(html, /<p [^>]*id="disc-selection"[^>]*role="status"/);
 });
 
+test('the disc choice names the version that a player needs, for files and for a ZIP', () => {
+  const group = html.split('id="disc-source"')[1].split('</fieldset>')[0];
+  const [, hint] = group.match(/<p [^>]*id="disc-version"[^>]*>(.*?)<\/p>/) ?? [];
+  assert.ok(hint, 'the group has the hint');
+  assert.ok(group.indexOf('id="disc-version"') < group.indexOf('type="radio"'), 'it stands above the choices');
+  for (const text of ['Sled Storm (Europe) (En,Fr,De,Es)', 'PAL SLES-02194', 'eleven BIN tracks', 'USA', 'CHD']) {
+    assert.ok(hint.includes(text), text);
+  }
+  assert.doesNotMatch(hint, /<a |https?:/);
+  for (const id of ['choose-disc-files', 'choose-disc-zip']) {
+    const button = group.match(new RegExp(`<button [^>]*id="${id}"[^>]*>`))[0];
+    assert.match(button, /aria-describedby="[^"]*\bdisc-version\b[^"]*"/);
+  }
+});
+
 test('the download status and cancel button share the launch actions', () => {
   const actions = html.split('class="launch-actions"')[1].split('id="launch-hint"')[0];
   assert.match(actions, /<progress [^>]*id="download-progress"[^>]*aria-label="Game data download"/);

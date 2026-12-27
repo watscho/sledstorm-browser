@@ -94,13 +94,14 @@
         <div class="disc-state"><i class="status-dot" aria-hidden="true"></i><div><strong id="disc-title">Checking game files…</strong><p id="disc-description">Reading the host settings.</p></div></div>
         <fieldset id="disc-source" class="disc-source" hidden>
           <legend>Where the disc comes from</legend>
+          <p class="disc-version" id="disc-version">Your own copy has to be <strong>Sled Storm (Europe) (En,Fr,De,Es)</strong> for PlayStation, PAL SLES-02194: one CUE and eleven BIN tracks. The USA version and CHD images are not supported.</p>
           <div class="source-option">
             <label class="source-choice"><input type="radio" name="disc-source" value="files"><span><strong>Use my game files</strong><small id="source-files-help">Your CUE and all its BIN tracks together. They are read in this browser.</small></span></label>
-            <div class="source-detail"><button type="button" class="secondary-button" id="choose-disc-files" aria-describedby="source-files-help">Choose files</button><input id="disc-files" type="file" multiple accept=".cue,.bin" hidden aria-label="Your CUE and BIN files"></div>
+            <div class="source-detail"><button type="button" class="secondary-button" id="choose-disc-files" aria-describedby="source-files-help disc-version">Choose files</button><input id="disc-files" type="file" multiple accept=".cue,.bin" hidden aria-label="Your CUE and BIN files"></div>
           </div>
           <div class="source-option">
             <label class="source-choice"><input type="radio" name="disc-source" value="zip"><span><strong>Use saved ZIP</strong><small id="source-zip-help">One ZIP of your CUE and BIN files, such as game data saved from a host.</small></span></label>
-            <div class="source-detail"><button type="button" class="secondary-button" id="choose-disc-zip" aria-describedby="source-zip-help">Choose ZIP</button><input id="disc-zip" type="file" accept=".zip" hidden aria-label="A ZIP of your game files"></div>
+            <div class="source-detail"><button type="button" class="secondary-button" id="choose-disc-zip" aria-describedby="source-zip-help disc-version">Choose ZIP</button><input id="disc-zip" type="file" accept=".zip" hidden aria-label="A ZIP of your game files"></div>
           </div>
           <div class="source-option" id="source-download">
             <label class="source-choice"><input type="radio" name="disc-source" value="download"><span><strong>Download from server</strong><small id="source-download-help">The complete disc, music included, loads from the host when the game starts.</small></span></label>

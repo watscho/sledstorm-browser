@@ -805,6 +805,16 @@ input[type=file]::file-selector-button {
   padding:0;
   margin-bottom:8px
 }
+.disc-version {
+  margin:0;
+  font-size:11px;
+  line-height:1.6;
+  color:var(--muted)
+}
+.disc-version strong {
+  color:var(--text);
+  font-weight:500
+}
 .source-option {
   border-bottom:1px solid var(--line);
   padding:12px 0
