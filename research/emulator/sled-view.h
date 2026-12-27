@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 Vacho Aivazov. SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Vacho Aivazov. SPDX-License-Identifier: AGPL-3.0-only */
 #ifndef SLED_VIEW_H
 #define SLED_VIEW_H
 #include <stdint.h>

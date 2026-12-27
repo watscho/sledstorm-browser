@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 Vacho Aivazov. SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Vacho Aivazov. SPDX-License-Identifier: AGPL-3.0-only */
 // Word count by four-opcode group, starting at GP0(20h). Zero marks polylines.
 const drawLengths = [
   4, 7, 5, 9, 6, 9, 8, 12, 3, 3, 0, 0,

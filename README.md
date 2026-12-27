@@ -5,47 +5,47 @@ to four players in desktop browsers. A dedicated room keeps the game running
 on the host computer. Players can use a personal camera and the original HUD
 while sharing the game's menus, races and pause state.
 
-**[Download 1.7.0](docs/README.md#download-and-launch)** · **[Windows](#download-and-launch-on-windows)** · **[Linux](#download-and-launch-on-linux)** · **[macOS](docs/sled-storm-server.md#downloads)** · [Join a room](#join-an-existing-room)
+**[Download 1.8.0](docs/README.md#download-and-launch)** · **[Windows](#download-and-launch-on-windows)** · **[Linux](#download-and-launch-on-linux)** · **[macOS](docs/sled-storm-server.md#downloads)** · [Join a room](#join-an-existing-room)
 
 <p align="center">
   <img src="docs/images/sled-storm-pal-cover.jpg" alt="Sled Storm PlayStation PAL cover art" width="320">
 </p>
 
 > [!NOTE]
-> In version 1.7.0 guests stay in the race when the main internet route drops.
+> Version 1.8.0 puts the project under the GNU AGPL-3.0. The game and the launchers work as in 1.8.0.
 > Choose **Copy Invite** once connected. Guests of Windows and Linux hosts need their own game files. [Earlier releases](https://github.com/watscho/sledstorm-browser/releases) remain available.
 
 ## Download and launch on Windows
 
-**Free download · Windows 10 and 11 x64 · Version 1.7.0**
+**Free download · Windows 10 and 11 x64 · Version 1.8.0**
 
 Choose one download. Both include the launcher, emulator and local room server.
 
 | Download | First launch |
 | --- | --- |
-| **[Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SledStorm-1.7.0-win-x64-portable.zip)** | Choose **Extract All**, then run `SledStorm.exe` from the extracted folder. |
-| **[Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SledStorm-1.7.0-win-x64-setup.exe)** | Run the installer, then open **Start → Sled Storm**. |
+| **[Portable ZIP](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SledStorm-1.8.0-win-x64-portable.zip)** | Choose **Extract All**, then run `SledStorm.exe` from the extracted folder. |
+| **[Setup EXE](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SledStorm-1.8.0-win-x64-setup.exe)** | Run the installer, then open **Start → Sled Storm**. |
 
 Select **Browse...** and choose your PAL SLES-02194 game folder with one
 CUE and eleven BIN tracks. Click **Play solo** or **Start room** for local or online multiplayer. The game is not included.
 
 > [!IMPORTANT]
-> Both downloads are unsigned. Check [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SHA256SUMS) before opening them.
+> Both downloads are unsigned. Check [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SHA256SUMS) before opening them.
 > You need Microsoft Edge and .NET Framework 4.8.
 
-**[Windows setup, profiles and troubleshooting](docs/windows.md)** · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.7.0)
+**[Windows setup, profiles and troubleshooting](docs/windows.md)** · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.8.0)
 
 ## Download and launch on Linux
 
-**Free download · Linux x86-64 · Version 1.7.0**
+**Free download · Linux x86-64 · Version 1.8.0**
 
 Choose one package. Both include the launcher, emulator and local server.
 They share your settings and player profiles.
 
 | Download | First launch |
 | --- | --- |
-| **[AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SledStorm-1.7.0-x86_64.AppImage)** | [Make the file executable and run it](docs/linux.md#appimage) without installing the launcher. |
-| **[DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/sled-storm_1.7.0_amd64.deb)** | [Install on Ubuntu or Debian](docs/linux.md#debian-package), then open **Sled Storm** in the application menu. |
+| **[AppImage](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SledStorm-1.8.0-x86_64.AppImage)** | [Make the file executable and run it](docs/linux.md#appimage) without installing the launcher. |
+| **[DEB](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/sled-storm_1.8.0_amd64.deb)** | [Install on Ubuntu or Debian](docs/linux.md#debian-package), then open **Sled Storm** in the application menu. |
 
 > [!IMPORTANT]
 > Both packages are unsigned. [Verify SHA-256](docs/linux.md#verify-your-download) before running or installing them.
@@ -56,7 +56,7 @@ Click **Choose** and select your own PAL game folder. Click **Solo** or
 player and click **Join room**. The Linux launcher supports up to four
 players on one computer. Use **Copy Invite** to invite remote players.
 
-**[Linux setup and troubleshooting](docs/linux.md)** · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SHA256SUMS) · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.7.0)
+**[Linux setup and troubleshooting](docs/linux.md)** · [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SHA256SUMS) · [Release notes](https://github.com/watscho/sledstorm-browser/releases/tag/v1.8.0)
 
 ## Choose how to run it
 
@@ -166,8 +166,8 @@ saved ZIP again in **Game files**. [Disc setup](docs/setup.md#add-the-game-files
 
 ## Release status
 
-[Version 1.7.0](https://github.com/watscho/sledstorm-browser/releases/tag/v1.7.0) brings all seven
-desktop packages together with one [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.7.0/SHA256SUMS).
+[Version 1.8.0](https://github.com/watscho/sledstorm-browser/releases/tag/v1.8.0) brings all seven
+desktop packages together with one [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v1.8.0/SHA256SUMS).
 The Windows and Linux packages are unsigned. The Mac app uses an ad-hoc
 signature and has not been notarized by Apple.
 
@@ -177,7 +177,10 @@ signature and has not been notarized by Apple.
 
 ## Credits
 
-The [MIT license](LICENSE) covers original project contributions. The
+Copyright (c) 2026 Vacho Aivazov. The [GNU AGPL-3.0](LICENSE) covers original
+project contributions from version 1.8.0; versions up to 1.7.0 were released
+under the MIT license. If you distribute a modified version or let
+others use it over a network, offer them its source code. The
 [third-party notices](THIRD_PARTY_NOTICES.md) cover emulator components,
 rendering work and artwork. The PAL cover scan is from
 [PSX Data Center](https://psxdatacenter.com/images/hires/P/S/SLES-02194/SLES-02194-F-ALL.html).

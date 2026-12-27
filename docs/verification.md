@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Sled Storm Browser 1.7.0** provides [seven desktop downloads](README.md#download-and-launch)
+**Sled Storm Browser 1.8.0** provides [seven desktop downloads](README.md#download-and-launch)
 with a shared SHA256SUMS. The three desktop launchers use one pinned emulator core.
 See the [desktop release procedure](desktop-release.md) for what the checks cover.
 
@@ -14,7 +14,7 @@ per build at a round trip of 80 ms, the median from key to steering was
 passed a shorter check with two and four players. In every compared step
 the console memory of all players matched the room. A real Cloudflare link
 between two computers and physical controllers remain untested. Version 1.7.0
-uses the same core.
+uses the same core. The core of 1.8.0 differs only in its build time.
 
 The takeover by the backup route was checked on 27 December 2026 on one Mac
 with macOS 27.2.1, real Quick Tunnels and Chromium 158.0.8127.0. Two headless
@@ -96,7 +96,7 @@ matching Git tag. Supply disc files separately.
 
 ## Node SEA macOS preview qualification
 
-The recorded 1.1.0 candidate is from clean revision `f611aa8`, tested on one
+The recorded 1.1.0 candidate is from clean revision `c3449d6`, tested on one
 Apple M1 Pro with macOS 27.2.1 (26B131). It passed all 11 checks in
 `npm run verify --prefix server`, including 30 packaged smoke tests.
 Both ZIP extractions passed RELEASE-01 and all five SEA self-tests.

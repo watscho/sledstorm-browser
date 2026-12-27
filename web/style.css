@@ -872,6 +872,10 @@ footer {
   color:#8ba4c5;
   letter-spacing:1.2px
 }
+footer>a {
+  font-size:12px;
+  letter-spacing:.4px
+}
 .game-stage {
   margin-top:24px
 }

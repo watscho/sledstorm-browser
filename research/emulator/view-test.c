@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 Vacho Aivazov. SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Vacho Aivazov. SPDX-License-Identifier: AGPL-3.0-only */
 #include "gpu.h"
 #include "psxmem.h"
 #include "r3000a.h"

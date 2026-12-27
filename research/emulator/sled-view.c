@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 Vacho Aivazov. SPDX-License-Identifier: MIT
+/* Copyright (c) 2026 Vacho Aivazov. SPDX-License-Identifier: AGPL-3.0-only
  * Presentation-only GPU replay and isolated execution of the audited PAL HUD.
  * Console registers/RAM and canonical GPU state are restored before return. */
 #include "sled-view.h"

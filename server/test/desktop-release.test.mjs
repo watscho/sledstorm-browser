@@ -11,7 +11,7 @@ test('only the reviewed snapshot can supply locked release inputs', async () => 
   const inputs = await assetPaths();
   requireInputs(inputs);
   assert.equal(inputURL('network-core.data'),
-    'https://raw.githubusercontent.com/watscho/sledstorm-browser/1f5deecfc0577773f808b6f6eee661f634a70306/inputs/network-core.data');
+    'https://raw.githubusercontent.com/watscho/sledstorm-browser/5d5b4c69c122d24b68af5dae280ca381cd5e97a0/inputs/network-core.data');
   for (const name of ['../foo', '/root', 'x?a', 'a//x', 'https://example.test/x', 'a%2fb'])
     assert.throws(() => inputURL(name));
   inputs.delete('network-core.data');

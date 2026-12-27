@@ -60,7 +60,7 @@ test('four independent sessions reclaim their seats and the solo owner returns a
         // ws has no DOM propagation or native downstream listener in this test.
         "  addEventListener(type, fn, options) {",
         "    if (type !== 'message') return super.addEventListener(type, fn, options);",
-        "    return super.addEventListener(type, e => fn(Object.assign(e, {stopImmediatePropagation(){}})), options);",
+        "    return super.addEventListener(type, e => fn(Object.assign(e, {stopImmediatePropagation(){}, preventDefault(){}})), options);",
         "  }",
         "};",
         "globalThis.location = new URL(data.config.endpoint);",

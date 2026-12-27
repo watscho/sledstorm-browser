@@ -11,10 +11,10 @@ Play solo, host a local room or invite friends online. Local play continues whil
 
 Check your chosen file against [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v@VERSION@/SHA256SUMS). Windows and Linux packages are unsigned. The Mac app uses an ad-hoc signature without Apple notarization. Keep device protections enabled.
 
-**New in this version.** Guests stay in the race when the main internet route drops. The game goes on over the backup route and connects again by itself. **Performance** shows a guest the round trip to the host. The launcher says when Cloudflare refuses to create an invite link. Only the host needs to update.
+**New in this version.** The project is now licensed under the [GNU AGPL-3.0](https://github.com/watscho/sledstorm-browser/blob/@SHA@/LICENSE) instead of MIT. Anyone who distributes a modified version, or lets others use one over a network, has to offer its source code. Versions up to 1.7.0 keep the MIT license. The lobby links to the source code. The game, saves and multiplayer work as in 1.7.0.
 
 **Multiplayer.** All three platforms create private internet invitations using Cloudflare Tunnel. Windows and Linux guests need their own game files. Export important saves before updating. See the [installation and profile guides](https://github.com/watscho/sledstorm-browser/blob/@SHA@/docs/README.md#download-and-launch).
 
 The packages share the same verified emulator core, renderer and player synchronization code. Automated recovery checks use synthetic state. They do not qualify a real four-player race on every system.
 
-[Build and tests](https://github.com/watscho/sledstorm-browser/actions/runs/@RUN@) · [Change log](https://github.com/watscho/sledstorm-browser/blob/@SHA@/CHANGELOG.md) · [Third-party notices](https://github.com/watscho/sledstorm-browser/blob/@SHA@/THIRD_PARTY_NOTICES.md)
+[Source code](https://github.com/watscho/sledstorm-browser/tree/@SHA@) · [Build and tests](https://github.com/watscho/sledstorm-browser/actions/runs/@RUN@) · [Change log](https://github.com/watscho/sledstorm-browser/blob/@SHA@/CHANGELOG.md) · [Third-party notices](https://github.com/watscho/sledstorm-browser/blob/@SHA@/THIRD_PARTY_NOTICES.md)

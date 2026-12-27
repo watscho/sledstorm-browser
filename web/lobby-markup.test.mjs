@@ -19,3 +19,15 @@ test('the download status and cancel button share the launch actions', () => {
   assert.match(actions, /<progress [^>]*id="download-progress"[^>]*aria-label="Game data download"/);
   assert.match(actions, /<button [^>]*id="cancel-download"[^>]*>Cancel<\/button>/);
 });
+
+// The AGPL asks that everyone who plays over the network can get the source.
+test('the lobby links to the source code and names the license', () => {
+  const footer = html.match(/<footer>.*<\/footer>/)?.[0] ?? '';
+  const link = footer.match(/<a [^>]*href="https:\/\/github\.com\/watscho\/sledstorm-browser"[^>]*>([^<]*)<\/a>/);
+  assert.ok(link, 'the foot of the page has the link');
+  assert.match(link[1], /Source code/);
+  assert.match(link[1], /AGPL-3\.0/);
+  // It leaves the game open, and an invitation's address stays out of the request to GitHub.
+  assert.match(link[0], /target="_blank"/);
+  assert.match(link[0], /rel="noopener noreferrer"/);
+});

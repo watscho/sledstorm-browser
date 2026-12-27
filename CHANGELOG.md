@@ -3,6 +3,13 @@
 All notable changes to this browser wrapper are recorded here. Versions use
 semantic versioning for the browser wrapper.
 
+## 1.8.0 - 2026-12-27
+
+- License original contributions under the GNU AGPL-3.0 instead of MIT.
+  Versions up to 1.7.0 keep the MIT license. Whoever lets others use a
+  modified version over a network has to offer them its source code.
+- Link to the license and the source code at the foot of the lobby.
+
 ## 1.7.0 - 2026-12-27
 
 - Keep guests in the race when the main internet route drops. The game goes

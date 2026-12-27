@@ -2,8 +2,8 @@
 
 This folder contains copies of third-party license and notice texts. The
 [project's third-party notices](../../THIRD_PARTY_NOTICES.md) explain which
-components use them. The root [MIT license](../../LICENSE) covers the project's
-original contributions.
+components use them. The root [GNU AGPL-3.0](../../LICENSE) covers the
+project's original contributions.
 
 | File | Scope |
 | --- | --- |

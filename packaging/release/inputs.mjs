@@ -8,7 +8,7 @@ import { readJson, repoRoot } from '../../server/scripts/lib.mjs';
 import { assetPaths } from '../windows/private-inputs.mjs';
 import { checkPrebuilt, verifyDigest } from '../windows/payload.mjs';
 
-const revision = '1f5deecfc0577773f808b6f6eee661f634a70306';
+const revision = '5d5b4c69c122d24b68af5dae280ca381cd5e97a0';
 const inputRoot = 'https://raw.githubusercontent.com/watscho/sledstorm-browser/' + revision + '/inputs/';
 
 export function inputURL(name) {
@@ -24,7 +24,7 @@ export function acceptInput(name, bytes, expected) {
 export function requireInputs(inputs) {
   const spec = [...inputs].map(([key, value]) => [key, value.sha256]).sort();
   acceptInput('desktop input list', JSON.stringify(spec),
-    'f34dbc5474bd2491baa431f4703cc0c2f33622c7bd23f9c4a0945b18740f2019');
+    '185e9f61cc7806828b1667f701d18fcd24d9b17e860e90add4b618b68238eb3f');
 }
 
 // Hosted runners share their addresses, so GitHub sometimes refuses a file for a while.

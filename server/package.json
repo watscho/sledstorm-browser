@@ -1,7 +1,8 @@
 {
   "name": "sledstorm-server",
   "private": true,
-  "version": "1.7.0",
+  "license": "AGPL-3.0-only",
+  "version": "1.8.0",
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

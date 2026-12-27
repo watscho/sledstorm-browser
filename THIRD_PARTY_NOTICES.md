@@ -1,10 +1,11 @@
 # Sources, attribution and license boundaries
 
-The root [MIT license](LICENSE), copyright **Vacho Aivazov**, applies to this
+The root [GNU AGPL-3.0](LICENSE), copyright **Vacho Aivazov**, applies to this
 project's original wrapper, launcher, controller protocol, gateway, adapters,
 tooling and documentation. Upstream source, derived snippets, compiled upstream
-components and game content retain their respective terms. MIT does not
-relicense those materials.
+components and game content retain their respective terms. The AGPL does not
+relicense those materials. Versions up to 1.7.0 were released under the MIT
+license.
 
 ## Browser emulator dependencies
 
@@ -137,7 +138,7 @@ browser's Gamepad API. Clean and CRT Lottes use Libretro shaders, and Enhanced
 [PSX Data Center](https://psxdatacenter.com/images/hires/P/S/SLES-02194/SLES-02194-F-ALL.html),
 retrieved on 2026-11-06 for identification and illustration. The artwork and
 Electronic Arts / PlayStation marks belong to their respective rights holders
-and are outside the wrapper's MIT license.
+and are outside the wrapper's AGPL-3.0 license.
 
 ## Header logo
 
@@ -147,7 +148,7 @@ logo asset from [HFS DB](https://db.hfsplay.fr/games/87858-sled-storm?lang=en),
 retrieved on 2026-11-07. It is used unchanged, rather than recreated with a font.
 The macOS app icon uses this artwork with a silver fill.
 The game logo remains the property of its respective rights holders and is
-outside the wrapper's MIT license.
+outside the wrapper's AGPL-3.0 license.
 
 ## Game content and distribution
 
