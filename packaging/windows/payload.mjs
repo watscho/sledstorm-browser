@@ -37,7 +37,7 @@ export const native = ['research/emulator/sled-enhanced.c', 'research/emulator/s
 export async function checkPrebuilt(build, digest = path => sha256File(join(repoRoot, path))) {
   if (Object.keys(build.patches).length !== native.length + 1) throw new Error('Unexpected patch set');
   const tool = 'tools/prepare-emulator-native.py';
-  verifyDigest(tool, build.patches[tool], 'd27f43feee4eb1edeaed91a9c218482275d3922665315157694266cd7cbae3f4');
+  verifyDigest(tool, build.patches[tool], '3a739d059ac4f694e60fba3b9a7c0d1a575455d641d4de956ddfc01b97de0334');
   for (const path of native) verifyDigest(path, await digest(path), build.patches[path]);
 }
 

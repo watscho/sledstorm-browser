@@ -11,7 +11,7 @@ Play solo, host a local room or invite friends online. Local play continues whil
 
 Check your chosen file against [SHA256SUMS](https://github.com/watscho/sledstorm-browser/releases/download/v@VERSION@/SHA256SUMS). Windows and Linux packages are unsigned. The Mac app uses an ad-hoc signature without Apple notarization. Keep device protections enabled.
 
-**New in this version.** The **Game files** tab now names the disc you need, above the choice of files or a ZIP: Sled Storm (Europe) (En,Fr,De,Es) for PlayStation, PAL SLES-02194, with one CUE and eleven BIN tracks. The USA version and CHD images are not supported. The game, saves and multiplayer work as in 1.8.0.
+**New in this version.** The game needs less processor time: 8 to 10% less per step in Chromium on an Apple M5 Pro. The original 4:3 picture, split screen and the menus look slightly different in shading and texture edges. Widescreen races and personal cameras look the same. Saved games keep working. For multiplayer only the host needs to update. The Mac ZIPs now also unpack cleanly with `unzip`.
 
 **Multiplayer.** All three platforms create private internet invitations using Cloudflare Tunnel. Windows and Linux guests need their own game files. Export important saves before updating. See the [installation and profile guides](https://github.com/watscho/sledstorm-browser/blob/@SHA@/docs/README.md#download-and-launch).
 

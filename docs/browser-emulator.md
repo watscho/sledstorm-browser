@@ -95,6 +95,17 @@ Native menus and shared pause stay in 4:3. The optional eNGE WebGL 2
 race renderer is built separately with
 `python3 tools/prepare-hardware-preview.py`.
 
+The core draws with two software renderers. PCSX-ReARMed's SIMD
+rasterizer (`plugins/gpu_neon`) draws the console's own picture, which is
+part of the shared state. Personal and widescreen views use the older
+`plugins/dfxvideo` renderer on a private copy of video memory, because
+their widescreen and texture hooks live there. The SIMD rasterizer holds
+pixels back and caches decoded textures. Flush it before reading console
+video memory, and never let it cache memory that it draws to: a player who
+joins from a saved state starts without the cache and has to get the same
+pixels. Both renderers charge the game the same drawing time.
+`python3 -B tools/test-emulator-renderer.py` checks these rules.
+
 Maintain canonical console state across personal render passes. For
 changes to view hooks, verify RAM/register restoration, GPU/VRAM
 isolation, all four viewports, menu transitions and gameplay. Earlier

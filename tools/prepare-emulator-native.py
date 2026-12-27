@@ -341,8 +341,103 @@ $(TARGET): $(OBJS)''')
 #else
 #include <x86intrin.h>
 #endif''')
+    # Keep textures inside the drawing area out of the cache, as explained below.
+    text = once(text, 'psx_gpu->dirty_textures_4bpp_mask &= ~(psx_gpu->current_texture_mask);',
+                'psx_gpu->dirty_textures_4bpp_mask &= ~(psx_gpu->current_texture_mask & ~psx_gpu->viewport_mask);')
     if path.read_text() != text:
         path.write_text(text)
+    # The rasterizer keeps decoded copies of textures. It must never trust a copy
+    # of memory that it is drawing to, or a player who loads a saved state gets
+    # other pixels than a player who kept running.
+    path = CORE / 'plugins/gpu_neon/psx_gpu/psx_gpu.c'
+    text = once(original(path), 'psx_gpu->dirty_textures_8bpp_mask &= ~update_textures;',
+                'psx_gpu->dirty_textures_8bpp_mask &= ~(update_textures & ~psx_gpu->viewport_mask);')
+    if path.read_text() != text:
+        path.write_text(text)
+    # Split-screen replay needs every packet that the console draws.
+    path = CORE / 'plugins/gpu_neon/psx_gpu/psx_gpu_parse.c'
+    text = once(original(path), '''  u32 simplified_prim[4*4];
+
+  u32 *list_start = list;
+  u32 *list_end = list + (size / 4);
+
+  for(; list < list_end; list += 1 + command_length)
+  {
+    s16 *list_s16 = (void *)list;
+    current_command = *list >> 24;
+    command_length = command_lengths[current_command];
+    if (list + 1 + command_length > list_end) {
+      current_command = (u32)-1;
+      break;
+    }
+''', '''  u32 simplified_prim[4*4];
+
+  u32 *list_start = list;
+  u32 *list_end = list + (size / 4);
+
+  for(; list < list_end; list += 1 + command_length)
+  {
+    s16 *list_s16 = (void *)list;
+    current_command = *list >> 24;
+    command_length = command_lengths[current_command];
+    if (list + 1 + command_length > list_end) {
+      current_command = (u32)-1;
+      break;
+    }
+    sled_view_record(list, 1 + command_length);
+''')
+    # Charge a rectangle for its whole size, clipped or not. That is the time
+    # peops charges, and it decides when the game sees an idle GPU.
+    split = text.index('static void textured_sprite_enh(')
+    text, enhanced = text[:split], text[split:]
+    text = once(text, '  render_sprite(psx_gpu, x, y, u, v, &width, &height, list[0] >> 24, list[0]);\n'
+                '  gput_sum(*cpu_cycles_sum, *cpu_cycles, gput_sprite(width, height));',
+                '  gput_sum(*cpu_cycles_sum, *cpu_cycles, gput_sprite(width, height));\n'
+                '  render_sprite(psx_gpu, x, y, u, v, &width, &height, list[0] >> 24, list[0]);')
+    draw = '''        render_sprite(psx_gpu, x, y, 0, 0, &width, &height,
+           current_command, list[0]);
+'''
+    charge = '        gput_sum(cpu_cycles_sum, cpu_cycles, gput_sprite(width, height));\n'
+    if text.count(draw + charge) != 3:
+        raise RuntimeError('Pinned source anchor changed: rectangles in psx_gpu_parse.c')
+    text = text.replace(draw + charge, charge + draw)
+    # The same goes for upright quads that it draws as rectangles.
+    for kind in ('t', 'gt'):
+        text = once(text, f'(simplified_count = prim_try_simplify_quad_{kind}(simplified_prim, list)))\n' + '''        {
+          for (i = 0; i < simplified_count; i++) {
+            const u32 *list_ = &simplified_prim[i * 4];
+            textured_sprite(psx_gpu, list_, list_[3] & 0x3FF,
+              (list_[3] >> 16) & 0x1FF, &cpu_cycles_sum, &cpu_cycles);
+          }
+''', f'(simplified_count = prim_try_simplify_quad_{kind}(simplified_prim, list)))\n' + '''        {
+          u32 unused = 0;
+          for (i = 0; i < simplified_count; i++) {
+            const u32 *list_ = &simplified_prim[i * 4];
+            textured_sprite(psx_gpu, list_, list_[3] & 0x3FF,
+              (list_[3] >> 16) & 0x1FF, &unused, &unused);
+          }
+          gput_sum(cpu_cycles_sum, cpu_cycles, gput_quad_base_%s());
+''' % kind)
+    for register, edge in ((3, 'start'), (4, 'end')):
+        text = once(text, f'        psx_gpu->viewport_{edge}_x = viewport_{edge}_x;\n',
+                    f'        flush_render_block_buffer(psx_gpu);\n        psx_gpu->viewport_{edge}_x = viewport_{edge}_x;\n')
+        text = once(text, f'''#endif
+        SET_Ex({register}, list[0]);''', f'''        invalidate_drawing_area(psx_gpu);
+#endif
+        SET_Ex({register}, list[0]);''')
+    text = once(text, 'u32 gpu_parse(', '''static void invalidate_drawing_area(psx_gpu_struct *psx_gpu)
+{
+  psx_gpu->dirty_textures_4bpp_mask |= psx_gpu->viewport_mask;
+  psx_gpu->dirty_textures_8bpp_mask |= psx_gpu->viewport_mask;
+  psx_gpu->dirty_textures_8bpp_alternate_mask |= psx_gpu->viewport_mask;
+}
+
+u32 gpu_parse(''')
+    text += enhanced
+    if path.read_text() != text:
+        path.write_text(text)
+    # The SIMD rasterizer draws the console's own picture. Peops keeps the
+    # personal views, whose widescreen and texture hooks follow below.
     path = CORE / 'plugins/dfxvideo/gpulib_if.c'
     text = original(path)
     text = once(text, '#include "soft.c"', '''/* The widened private framebuffer can overlap texture pages in PSX VRAM. */
@@ -367,10 +462,42 @@ void sled_renderer_set_wide_edges(int enabled) { sled_wide_edges = enabled; }
     text = once(text, ' psxVuw=(unsigned short *)psxVub;',
                 ' psxVuw=(unsigned short *)psxVub;\n sled_renderer_set_widescreen(NULL);')
     text = once(text, '#include "../gpulib/gpu.h"', '#include "../gpulib/gpu.h"\n#include "../../frontend/sled-view.h"')
-    text = once(text, 'int renderer_init(void)', 'void sled_renderer_set_vram(void *vram) { set_vram(vram); }\n\nint renderer_init(void)')
+    text = once(text, 'int renderer_init(void)\n{\n set_vram(gpu.vram);', '''/* Personal views draw into their own memory with this renderer. */
+static int sled_private_view;
+void sled_renderer_set_vram(void *vram)
+{
+#ifdef __EMSCRIPTEN__
+  sled_private_view = vram != sled_console_memory;
+#endif
+  set_vram(vram);
+  /* The console's commands went to the other renderer. */
+  renderer_sync_ecmds(gpu.ex_regs);
+}
+
+int renderer_init(void)
+{
+ set_vram(gpu.vram);
+#ifdef __EMSCRIPTEN__
+ sled_console_memory = gpu.vram;
+ sled_console_set_vram(gpu.vram, gpu.ex_regs);
+#endif''')
+    text = once(text, 'static void set_vram(void *vram)\n{', '''#ifdef __EMSCRIPTEN__
+static void *sled_console_memory;
+#endif
+
+static void set_vram(void *vram)
+{''')
+    text = once(text, 'void renderer_finish(void)\n{', '''void renderer_finish(void)
+{
+#ifdef __EMSCRIPTEN__
+ sled_console_memory = NULL;
+ sled_console_set_vram(NULL, NULL);
+#endif''')
     entry = 'int do_cmd_list(uint32_t *list, int list_len,\n int *cycles_sum_out, int *cycles_last, int *last_cmd)\n{'
     text = once(text, entry, entry + '''
 #ifdef __EMSCRIPTEN__
+  if (!sled_private_view)
+    return sled_console_commands(gpu.ex_regs, list, list_len, cycles_sum_out, cycles_last, last_cmd);
   uint32_t sled_capture_env[8];
   const int sled_capture = sled_view_transaction == 2 && sled_wide_gpu_capture;
   if (sled_capture)
@@ -401,6 +528,31 @@ void sled_renderer_set_wide_edges(int enabled) { sled_wide_edges = enabled; }
     } else
 #endif
       primTableJ[cmd]((void *)list);''')
+    text = once(text, 'void renderer_sync_ecmds(uint32_t *ecmds_)\n{', '''void renderer_sync_ecmds(uint32_t *ecmds_)
+{
+#ifdef __EMSCRIPTEN__
+  if (!sled_private_view)
+    sled_console_sync(ecmds_);
+#endif''')
+    text = once(text, 'void renderer_update_caches(int x, int y, int w, int h, int state_changed)\n{', '''void renderer_update_caches(int x, int y, int w, int h, int state_changed)
+{
+#ifdef __EMSCRIPTEN__
+  if (!sled_private_view)
+    sled_console_update_caches(x, y, w, h);
+#endif''')
+    # Anybody who reads or saves the console's memory calls one of these first.
+    for name in ('renderer_flush_queues', 'renderer_sync'):
+        text = once(text, f'void {name}(void)\n{{', f'''void {name}(void)
+{{
+#ifdef __EMSCRIPTEN__
+  sled_console_flush();
+#endif''')
+    text = once(text, ' iUseDither = cbs->dithering;', ''' iUseDither = cbs->dithering;
+#ifdef __EMSCRIPTEN__
+ sled_console_memory = gpu.vram;
+ sled_console_set_vram(gpu.vram, gpu.ex_regs);
+ sled_console_set_dithering(cbs->dithering);
+#endif''')
     if path.read_text() != text:
         path.write_text(text)
     path = CORE / 'plugins/dfxvideo/prim.c'

@@ -3,8 +3,13 @@
 All notable changes to this browser wrapper are recorded here. Versions use
 semantic versioning for the browser wrapper.
 
-## Unreleased
+## 1.8.2 - 2026-12-27
 
+- Draw the console's own picture with the faster renderer that Enhanced 2×
+  already used. A step takes 8 to 10% less processor time in the browser. The
+  game runs exactly as before, and saved games still load. The original 4:3
+  picture, split screen and the menus differ slightly in shading and texture
+  edges. Widescreen races and personal cameras look the same.
 - Pack the Mac ZIPs without the `._` attribute files that newer macOS versions
   add. Unpacked with `unzip`, they broke the signature of the app. The build
   now refuses a ZIP that holds such files.

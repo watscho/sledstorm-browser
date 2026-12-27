@@ -26,8 +26,15 @@ static const unsigned finish_timer = 0x800a7400, racer_finished = 0x800dae20 + 0
 static uint16_t canonical_vram[1024 * 512];
 static unsigned cache_saved;
 static unsigned ram_backups;
+static int queued = 1;
+void renderer_flush_queues(void) { queued = 0; }
 void *view_memcpy(void *dst, const void *src, size_t size) {
   if (src == psxM && size == 0x200000) ++ram_backups;
+  /* The console's renderer may still hold pixels back when a step ends. */
+  if (src == canonical_vram && size == sizeof(canonical_vram)) {
+    assert(!queued);
+    queued = 1;
+  }
   return memcpy(dst, src, size);
 }
 static const unsigned native_view = 0x800e2cb0, native_ot = 0x80020070;

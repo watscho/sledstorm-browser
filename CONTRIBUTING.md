@@ -30,7 +30,7 @@ npm run verify --prefix server
 
 | Change | Additional check |
 | --- | --- |
-| Native presentation | After building the pinned emulator, run `python3 tools/test-emulator-view.py`. Exercise viewports, menu transitions and canonical-state isolation. |
+| Native presentation | After building the pinned emulator, run `python3 tools/test-emulator-view.py` and `python3 tools/test-emulator-renderer.py`. Exercise viewports, menu transitions and canonical-state isolation. |
 | Save library | Run `node tools/serve-save-checks.mjs` and use **Run storage checks** and **Open sample library** in its loopback page. This fixture uses synthetic saves. |
 | Real dedicated room | Give the local invitation to `node server/scripts/room-player.mjs <link> 60`. Exercise live room lifecycle and any affected controller, save or race behavior. |
 | Network or performance | Record the OS, browser, device count, topology, disc policy and actual scope in [verification](docs/verification.md). Measure console steps, browser pacing and input latency separately. |

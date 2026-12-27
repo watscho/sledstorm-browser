@@ -43,7 +43,7 @@ See the [emulator architecture](docs/browser-emulator.md#cameras-progression-and
 and the [pinned widescreen source](https://github.com/PeriBluGaming/SledStormPSXRecomp/blob/2abf4ec86baf7f98629da09017bf4d978772ebb4/mods/src/widescreen.c).
 The upstream widescreen mod carries its own [PolyForm Noncommercial 1.0.0 license](docs/licenses/port-LICENSE.txt).
 
-**Enhanced 2×** uses the pinned [PCSX-ReARMed enhancement rasterizer](https://github.com/EmulatorJS/pcsx_rearmed/tree/f29871dde1742cafb0ab56ba33636a8600bbbd80/plugins/gpu_neon).
+**Enhanced 2×** and the console's own picture use the pinned [PCSX-ReARMed SIMD rasterizer](https://github.com/EmulatorJS/pcsx_rearmed/tree/f29871dde1742cafb0ab56ba33636a8600bbbd80/plugins/gpu_neon).
 The adapter in `research/emulator/sled-enhanced.c` includes the upstream
 rasterizer and is available under GPL-2.0-or-later. The upstream source keeps
 its existing notices and license options.

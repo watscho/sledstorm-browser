@@ -2,7 +2,7 @@
 
 ## Current status
 
-**Sled Storm Browser 1.8.1** provides [seven desktop downloads](README.md#download-and-launch)
+**Sled Storm Browser 1.8.2** provides [seven desktop downloads](README.md#download-and-launch)
 with a shared SHA256SUMS. The three desktop launchers use one pinned emulator core.
 See the [desktop release procedure](desktop-release.md) for what the checks cover.
 
@@ -27,6 +27,65 @@ route in a race between two networks remains untested.
 Earlier results below describe their original builds and environments.
 
 ## Release checklist
+
+### Console renderer, 27 December 2026
+
+The console's own picture moved from the `dfxvideo` renderer to the SIMD
+[rasterizer](browser-emulator.md#cameras-progression-and-technical-settings).
+Checked on one Apple M5 Pro with macOS 27.2.1, the PAL disc and local builds
+of the released core and the new one. Remote players and the macOS app were
+not tested.
+
+Both cores ran in Node.js 24.18.1 with the same pads for 900 or 1,000 steps:
+a solo race, a four-player race, the setup menu and the way from the track
+choice into a race. Every 50 steps the saved states were compared.
+
+- Outside video memory every state matched between the cores.
+- With the new core, video memory matched too with and without personal,
+  widescreen, Enhanced 2× and split-screen views, and after loading a
+  checkpoint in the middle of a race or menu.
+- Personal and widescreen pictures, with and without Enhanced 2×, were
+  identical in both cores.
+- The original picture changed. A level is one of 32 steps of a color channel.
+
+| Original picture, nine frames each | Pixels that differ | By more than two levels |
+| --- | ---: | ---: |
+| Solo race 4:3 | 72.7% | 9.5% |
+| Four-player split screen | 70.0% | 11.0% |
+| Setup menu | 30.4% | 5.6% |
+
+About nine in ten of the larger differences match a neighboring pixel of the
+old frame: textures are sampled at slightly different places. Side by side,
+the frames looked alike.
+
+Headless Chromium 158.0.8127.0 with Metal then played the same solo race from
+the source tree's page. Windows of 300 steps alternated between the builds.
+The first window of each page and windows that did not restore the race are
+excluded, which leaves two to four windows per value. **Console** is the time
+until the personal view starts, on steps that have one.
+
+| Preset | Main thread per step, old → new | Console, old → new |
+| --- | ---: | ---: |
+| Performance | 5.21 → 4.70 ms (−10%) | not measured |
+| Balanced | 6.96 → 6.40 ms (−8%) | 6.81 → 5.41 ms (−21%) |
+| Quality with WebGL 2 | 7.29 → 6.58 ms (−10%) | 6.13 → 5.05 ms (−18%) |
+
+The wall time of whole steps, which includes waits for sound and display,
+varied too much between windows to show a difference. In Node.js a step of the
+four-player race took 3.24 instead of 3.59 ms.
+
+Two headless browsers also played a two-player race in a dedicated room on
+loopback with the new core. In 616 steps with steering from both players,
+console memory differed on 25. On each of these one browser had guessed the
+other player's pad, and its replay reached the same memory as the other
+browser. The second player then reloaded the page in the middle of the race.
+After that all 30 full states compared, video memory included, were equal.
+
+Release 1.8.2 pins a core built from fresh sources. Its WebAssembly differs
+from the measured one only in the build time, and its loader is the same.
+The standalone Mac server was built from these inputs and ran a dedicated room
+on the PAL disc. Two headless browsers joined and advanced 50 steps per
+second without falling behind. Its tunnel program was removed for this check.
 
 ### Current release checks
 

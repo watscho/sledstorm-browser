@@ -32,7 +32,7 @@ test('private test inputs include the runtime, exclude profiles and have no sour
 test('hosted prebuilt validation rejects wrong stamp and modified native source', async () => {
   const paths = ['research/emulator/sled-enhanced.c', 'research/emulator/sled-view.c', 'research/emulator/sled-view.h'];
   const build = { patches: Object.fromEntries(paths.map(path => [path, 'a'.repeat(64)])) };
-  build.patches['tools/prepare-emulator-native.py'] = 'd27f43feee4eb1edeaed91a9c218482275d3922665315157694266cd7cbae3f4';
+  build.patches['tools/prepare-emulator-native.py'] = '3a739d059ac4f694e60fba3b9a7c0d1a575455d641d4de956ddfc01b97de0334';
   const seen = [];
   const digest = async path => { seen.push(path); return 'a'.repeat(64); };
   await checkPrebuilt(build, digest);

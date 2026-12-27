@@ -19,8 +19,8 @@ export const desktopMode = (env = process.env) => env.SLED_DESKTOP_RELEASE === '
 export const desktopLicenses = ['Node-LICENSE.txt', 'RetroArch-COPYING.txt', 'PCSX-ReARMed-COPYING.txt',
   'Lightrec-COPYING.txt', 'libchdr-LICENSE.txt'];
 export const desktopPins = {
-  'network-core.data': 'f1ee004cc8709ad8767475789e1e8496cfe25d709c2e69b74ddc513eee1a68e2',
-  'native-build.json': '8278eea83cc55c1a785b431db5a41e9e579965d355f7e1e1bdaac7828134532d',
+  'network-core.data': '6f75cbc025ca4a3f99d63f55ba9d8dcfbcd4d63e49bae495e892583d564c5734',
+  'native-build.json': 'f31abc57e53251af44828ad1c29f82439e70c8ceffb120c58901277d88ce8c13',
   'enge-hardware.js': 'e5c5b8c8bdf03c3c6678b7bc451d24421a37831b6c916b9a597adceba348d83b',
 };
 

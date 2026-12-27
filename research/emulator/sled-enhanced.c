@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 Vacho Aivazov. SPDX-License-Identifier: GPL-2.0-or-later
- * A second instance of PCSX-ReARMed's upstream 2x rasterizer for presentation. */
+ * Two instances of PCSX-ReARMed's upstream SIMD rasterizer: one draws the
+ * console's own picture, the other a 2x picture for presentation. */
 #include <stdlib.h>
 #include <string.h>
 #include <emscripten.h>
@@ -21,6 +22,50 @@
 #include "../plugins/gpu_neon/psx_gpu_if.c"
 
 struct psx_gpu enhanced_gpu;
+
+/* The console's picture. The caller passes the registers of the real GPU,
+ * because the names above lead to the presentation's copy. */
+static psx_gpu_struct console_gpu __attribute__((aligned(256)));
+static void *console_vram;
+
+int sled_console_commands(uint32_t *registers, uint32_t *words, int count, int *cycles_sum, int *cycles_last, int *last_command) {
+  unsigned int *presentation = ex_regs;
+  ex_regs = registers;
+  const int used = gpu_parse(&console_gpu, words, count * 4, cycles_sum, cycles_last, (u32 *)last_command);
+  registers[1] = (registers[1] & ~0x1ffu) | (console_gpu.texture_settings & 0x1ff);
+  ex_regs = presentation;
+  return used;
+}
+
+void sled_console_sync(uint32_t *registers) {
+  int cycles = 0, last = 0, command = 0;
+  if (console_vram) sled_console_commands(registers, registers + 1, 6, &cycles, &last, &command);
+}
+
+/* Setting up the rasterizer clears the memory, so do it once for each mapping. */
+void sled_console_set_vram(void *vram, uint32_t *registers) {
+  if (vram == console_vram) return;
+  console_vram = vram;
+  if (!vram) return;
+  const int allow = console_gpu.allow_dithering, force = console_gpu.force_dithering;
+  initialize_psx_gpu(&console_gpu, vram);
+  console_gpu.allow_dithering = allow;
+  console_gpu.force_dithering = force;
+  sled_console_sync(registers);
+}
+
+void sled_console_update_caches(int x, int y, int w, int h) {
+  if (console_vram) update_texture_cache_region(&console_gpu, x, y, x + w - 1, y + h - 1);
+}
+
+void sled_console_flush(void) {
+  if (console_vram) flush_render_block_buffer(&console_gpu);
+}
+
+void sled_console_set_dithering(int mode) {
+  console_gpu.allow_dithering = mode;
+  console_gpu.force_dithering = mode >> 1;
+}
 static uint16_t *texture_vram;
 static unsigned active;
 enum { TILE_WIDTH = SLED_WIDE_WIDTH / 2, WIDE_PACKETS = 16384, WIDE_WORDS = 262144 };

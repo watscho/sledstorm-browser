@@ -796,6 +796,7 @@ static void draw_split_screen_hud(unsigned players) {
   struct psx_gpu saved = gpu;
   const unsigned local_seat = seat, base_y = saved.screen.src_y;
   int backup_ready = 0;
+  renderer_flush_queues();
   memcpy(private_vram, gpu.vram, VRAM_BYTES);
   gpu.vram = private_vram;
   sled_renderer_set_vram(private_vram);
@@ -1058,6 +1059,7 @@ void sled_view_present(void) {
   const int match_solo = 0;
 #endif
   struct psx_gpu saved = gpu;
+  renderer_flush_queues();
   memcpy(private_vram, gpu.vram, VRAM_BYTES);
   gpu.vram = private_vram;
   sled_renderer_set_vram(private_vram);
